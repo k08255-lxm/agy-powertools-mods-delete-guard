@@ -219,7 +219,7 @@ function renderWebUiHtml() {
       <div class="row">
         <div class="title-group">
           <h1>Delete Guard</h1>
-          <span class="pill" id="version-pill">v1.0.3</span>
+          <span class="pill" id="version-pill">v1.0.4</span>
         </div>
         <div class="row">
           <span class="pill">
@@ -349,7 +349,16 @@ function renderWebUiHtml() {
       const PRESETS = ${presetsJson};
       const EFFORTS = ${effortsJson};
       const VERSION = ${versionJson};
-      const token = new URLSearchParams(location.search).get('token') || '';
+      const injectedConfig = (typeof window.__ANTIGRAVITY_SIDECAR_CONFIG__ === 'object' && window.__ANTIGRAVITY_SIDECAR_CONFIG__ !== null)
+        ? window.__ANTIGRAVITY_SIDECAR_CONFIG__
+        : null;
+      const rawSearch = (typeof window.__ANTIGRAVITY_SIDECAR_SEARCH__ === 'string' && window.__ANTIGRAVITY_SIDECAR_SEARCH__)
+        ? window.__ANTIGRAVITY_SIDECAR_SEARCH__
+        : (location.search || '');
+      const normalizedSearch = rawSearch && !rawSearch.startsWith('?') ? '?' + rawSearch : rawSearch;
+      const token = (injectedConfig && typeof injectedConfig.token === 'string' ? injectedConfig.token : '')
+        || new URLSearchParams(normalizedSearch).get('token')
+        || '';
 
       const el = (id) => document.getElementById(id);
       const versionPill = el('version-pill');
@@ -413,6 +422,14 @@ function renderWebUiHtml() {
         if (isJson) h['Content-Type'] = 'application/json';
         if (token) h['x-sidecar-token'] = token;
         return h;
+      }
+      function sidecarFetch(path, options) {
+        const opts = options || {};
+        if (window.sidecar && typeof window.sidecar.fetch === 'function') {
+          return window.sidecar.fetch(path, opts);
+        }
+        const isJson = Boolean(opts.body);
+        return fetch(apiUrl(path), { ...opts, headers: { ...apiHeaders(isJson), ...(opts.headers || {}) } });
       }
 
       function showNotice(box, text) {
@@ -538,20 +555,33 @@ function renderWebUiHtml() {
         }
       }
 
+      let authRetryScheduled = false;
       async function fetchStatus() {
         try {
-          const res = await fetch(apiUrl('/api/status'), { headers: apiHeaders(false) });
-          if (!res.ok) return;
+          const res = await sidecarFetch('/api/status', { method: 'GET' });
+          if (!res.ok) {
+            authDot.removeAttribute('data-ok');
+            authDot.setAttribute('data-err', 'true');
+            authText.textContent = '侧栏接口错误 (' + res.status + ')';
+            return;
+          }
           const data = await res.json();
           applyStatus(data);
-        } catch {}
+          if (!data.auth && !authRetryScheduled) {
+            authRetryScheduled = true;
+            setTimeout(() => { authRetryScheduled = false; void fetchStatus(); }, 800);
+          }
+        } catch (err) {
+          authDot.removeAttribute('data-ok');
+          authDot.setAttribute('data-err', 'true');
+          authText.textContent = '侧栏连接失败';
+        }
       }
 
       async function patchConfig(patch, feedbackEl, okMsg) {
         try {
-          const res = await fetch(apiUrl('/api/config'), {
+          const res = await sidecarFetch('/api/config', {
             method: 'POST',
-            headers: apiHeaders(true),
             body: JSON.stringify(patch),
           });
           const data = await res.json().catch(() => ({}));
@@ -593,8 +623,14 @@ function renderWebUiHtml() {
       checkAuthBtn.addEventListener('click', async () => {
         checkAuthBtn.disabled = true;
         try {
-          const res = await fetch(apiUrl('/api/check-auth'), { method: 'POST', headers: apiHeaders(true), body: '{}' });
+          const res = await sidecarFetch('/api/check-auth', { method: 'POST', body: '{}' });
           const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            authDot.removeAttribute('data-ok');
+            authDot.setAttribute('data-err', 'true');
+            authText.textContent = '认证检测失败 (' + res.status + ')';
+            return;
+          }
           if (data.auth) renderAuth(data.auth);
         } finally {
           checkAuthBtn.disabled = false;
@@ -608,9 +644,8 @@ function renderWebUiHtml() {
           return;
         }
         try {
-          const res = await fetch(apiUrl('/api/test'), {
+          const res = await sidecarFetch('/api/test', {
             method: 'POST',
-            headers: apiHeaders(true),
             body: JSON.stringify({ command }),
           });
           const data = await res.json();
@@ -660,7 +695,7 @@ function renderWebUiHtml() {
         if (updatePollTimer) clearInterval(updatePollTimer);
         updatePollTimer = setInterval(async () => {
           try {
-            const res = await fetch(apiUrl('/api/update/status'), { headers: apiHeaders(false) });
+            const res = await sidecarFetch('/api/update/status', { method: 'GET' });
             if (!res.ok) return;
             const st = await res.json();
             renderUpdateProgress(st);
@@ -676,7 +711,7 @@ function renderWebUiHtml() {
         updateNotes.hidden = true;
         showNotice(updateFeedback, '正在查询 GitHub Releases…');
         try {
-          const res = await fetch(apiUrl('/api/update/check'), { method: 'POST', headers: apiHeaders(true), body: '{}' });
+          const res = await sidecarFetch('/api/update/check', { method: 'POST', body: '{}' });
           const data = await res.json().catch(() => ({}));
           if (!res.ok) throw new Error(data.error || '检查失败');
           if (data.status === 'current') {
@@ -742,9 +777,8 @@ function renderWebUiHtml() {
         checkUpdateBtn.disabled = true;
         showNotice(updateFeedback, '正在启动更新与 SHA-256 校验…');
         try {
-          const res = await fetch(apiUrl('/api/update/install'), {
+          const res = await sidecarFetch('/api/update/install', {
             method: 'POST',
-            headers: apiHeaders(true),
             body: JSON.stringify({ tag: pendingUpdate.tag, version: pendingUpdate.latestVersion }),
           });
           const data = await res.json().catch(() => ({}));
@@ -760,7 +794,7 @@ function renderWebUiHtml() {
 
       refreshBtn.addEventListener('click', () => { void fetchStatus(); });
       clearBtn.addEventListener('click', async () => {
-        await fetch(apiUrl('/api/logs/clear'), { method: 'POST', headers: apiHeaders(true), body: '{}' });
+        await sidecarFetch('/api/logs/clear', { method: 'POST', body: '{}' });
         await fetchStatus();
       });
 

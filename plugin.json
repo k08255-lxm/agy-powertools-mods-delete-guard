@@ -1,7 +1,7 @@
 {
   "name": "agy-powertools-mods-delete-guard",
   "displayName": "Delete Guard (Powertools Mod)",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "author": "k08255-lxm",
   "description": "Turbo-mode destructive command fuse + Codex model review for delete operations, packaged as an Agy Powertools companion plugin.",
   "homepage": "https://github.com/k08255-lxm/agy-powertools-mods-delete-guard",
