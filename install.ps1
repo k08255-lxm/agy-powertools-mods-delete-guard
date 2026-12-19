@@ -1,7 +1,7 @@
 ﻿[CmdletBinding()]
 param(
   [string]$InstallDir = (Join-Path $HOME '.gemini\config\plugins\agy-powertools-mods-delete-guard'),
-  [string]$ReleaseTag = 'v1.0.2',
+  [string]$ReleaseTag = 'v1.0.3',
   [string]$Repo = 'k08255-lxm/agy-powertools-mods-delete-guard',
   [switch]$SkipBinaryDownload
 )

@@ -219,7 +219,7 @@ function renderWebUiHtml() {
       <div class="row">
         <div class="title-group">
           <h1>Delete Guard</h1>
-          <span class="pill" id="version-pill">v1.0.2</span>
+          <span class="pill" id="version-pill">v1.0.3</span>
         </div>
         <div class="row">
           <span class="pill">

@@ -50,6 +50,16 @@ Write-Host "Match   : $($actual -eq $expected)"
 
 你也可以直接对比 `CarlosZ16420/gravity-guardian` 官方 `v0.6.12` Release 包内的 `ag-guardian-host.exe` 哈希，结果完全一致。
 
+### 可验证构建证明（GitHub Actions + SLSA Attestation）
+
+从 `v1.0.3` 起，所有 Release 附件均由公开工作流 [`.github/workflows/release.yml`](.github/workflows/release.yml) 在 GitHub 托管 `windows-latest` runner 上自动构建与校验：
+- 在 CI 上直接从 `CarlosZ16420/gravity-guardian` 官方 `v0.6.12` Release 拉取 `gravity-guardian-0.6.12-lite-windows-x64.zip` 与 `checksums.sha256`，校验归档哈希（`44604d36617d9b0669fad34a013e7386014d80a4df0f2c03de182ac47768eb9c`）及提取后的 `ag-guardian-host.exe` 哈希（`b51376502c3786584fd86d3c32470dd03cf00c7874dc7b931543f72cca76ef4a`）；
+- 使用 `actions/attest-build-provenance@v2` 为所有附件签发官方 SLSA 构建溯源证明，任何人均可运行以下命令独立验证：
+
+```powershell
+gh attestation verify <下载的附件路径> --repo k08255-lxm/agy-powertools-mods-delete-guard
+```
+
 ## 4. 侧栏更新器的透明约束
 
 1. **平时零网络请求**：仅在用户手动点击「检查更新」时访问 `https://api.github.com/repos/k08255-lxm/agy-powertools-mods-delete-guard/releases/latest`。

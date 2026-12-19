@@ -515,6 +515,11 @@ await test('Bundled native/ag-guardian-host.exe SHA-256 verification and --check
   assert.equal(info.protocol, 'ag-guardian-v5');
   assert.equal(info.sha256.length, 64);
 
+  if (process.env.DELETE_GUARD_SKIP_LIVE_AUTH === '1') {
+    console.log('    (skipping live ~/.codex auth check on CI runner)');
+    return;
+  }
+
   const auth = await checkGuardianAuth(process.env, DEFAULT_CONFIG);
   assert.equal(auth.ok, true, `Expected ~/.codex credentials_found, got: ${JSON.stringify(auth)}`);
   assert.equal(auth.status, 'credentials_found');
