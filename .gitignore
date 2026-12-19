@@ -1,0 +1,9 @@
+# Native binary is distributed via GitHub Releases (exceeds GitHub 100 MB git object limit)
+# and SHA-256 verified against native/SOURCE.json by install.ps1 and runtime startup.
+native/ag-guardian-host.exe
+
+# Local build/release artifacts & OS files
+dist/
+*.tmp
+.DS_Store
+Thumbs.db

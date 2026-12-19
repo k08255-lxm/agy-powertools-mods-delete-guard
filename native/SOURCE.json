@@ -1,0 +1,52 @@
+{
+  "version": "0.6.12",
+  "protocol": "ag-guardian-v5",
+  "upstreamCommit": "3d86e43b075adeba2193ec5c22ac92f55afd82e6",
+  "hostCommit": "3d86e43b075adeba2193ec5c22ac92f55afd82e6",
+  "policySourceCommit": "fbf5f0d3a716d08c254d3e4941d5b12eaff5afe7",
+  "nativePolicySourceCommit": "3d86e43b075adeba2193ec5c22ac92f55afd82e6",
+  "repository": "https://github.com/openai/codex.git",
+  "profile": "Release",
+  "toolchain": "stable",
+  "compiler": "rustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\ncommit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf\ncommit-date: 2026-11-25\nhost: x86_64-pc-windows-msvc\nrelease: 1.100.1\nLLVM version: 23.1.5",
+  "cargoVersion": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+  "target": "x86_64-pc-windows-msvc",
+  "sourceSha256": {
+    "native/SOURCE.json": "51c13debf191d5bd18debedb486baeb8d1241e3987795e60820833072076bae2",
+    "native/patches/guardian-entry.patch": "89682bf56414e9b74dbfa3c72962415251261459ffc215171cc9213b763c76c7",
+    "native/guardian-host/Cargo.toml": "3a9a22bfad97383c01fdf9b10e34e79a0e802d5e992f988295648bc9fc5ab42f",
+    "native/guardian-host/src/main.rs": "c9e028f1eb981993b74202139da198d3090d2b043055afe59fbfdc33fae7f9bb",
+    "native/guardian-host/src/bootstrap.rs": "e41b289ccc872c5d6ac447e4edb057cb0d6b05f2eb2c2a80597ac299eeb5613c",
+    "scripts/Build-Guardian.ps1": "b0aabbdec1ae31eb406575fa228e7ab77b1fdd01a8e5c815a81d9f62b5c2b27f",
+    "scripts/Release-Paths.ps1": "058ae8179740739887d1313ff9c0207630c9a8aadb4eb63f99ec19ecd8c19c3d",
+    "policy/upstream-codex/SOURCE.json": "86bdbe1732244a3b5522d4c932dc6b7257626fd9516193ba19a32fcc4f9436c0"
+  },
+  "testSourceSha256": {
+    "native/guardian-host/src/offline_prompt_tests.rs": "4137f09ae9b1a9294407d3026705befec4f5a06d82ffbe8f8eca4118ffd56d0a"
+  },
+  "resolvedCargoLockSha256": "748f067fdd0332f3ec24ece0fba222e7dc7d0a085c6676047229be26b77a0625",
+  "v8Commit": "90a65f887a0c0f048f3784afbcb320b373c8a2e0",
+  "v8ArchiveSha256": "b0b188d1f1d851abd78337818a28a15e84f143b082ce966976e9206617684373",
+  "binarySha256": "b51376502c3786584fd86d3c32470dd03cf00c7874dc7b931543f72cca76ef4a",
+  "buildKey": "422b562c86b4fc1aadc166f3db915f1c9c4ddccc0f3245f07bb915597fbdd14e",
+  "builtAt": "2026-12-15T13:03:22.7222172Z",
+  "cargoIncremental": "0",
+  "cargoTargetDir": "build/native-target",
+  "buildPathRemapping": 1,
+  "buildOptions": {
+    "OPT_LEVEL": "s",
+    "LTO": "thin",
+    "CODEGEN_UNITS": "16",
+    "DEBUG": "0",
+    "STRIP": "symbols",
+    "PANIC": "unwind"
+  },
+  "releaseOptions": {
+    "OPT_LEVEL": "s",
+    "LTO": "thin",
+    "CODEGEN_UNITS": "16",
+    "DEBUG": "0",
+    "STRIP": "symbols",
+    "PANIC": "unwind"
+  }
+}

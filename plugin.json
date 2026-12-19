@@ -1,0 +1,15 @@
+{
+  "name": "agy-powertools-mods-delete-guard",
+  "displayName": "Delete Guard (Powertools Mod)",
+  "version": "1.0.0",
+  "author": "k08255-lxm",
+  "description": "Turbo-mode destructive command fuse + Codex model review for delete operations, packaged as an Agy Powertools companion plugin.",
+  "homepage": "https://github.com/k08255-lxm/agy-powertools-mods-delete-guard",
+  "repository": "https://github.com/k08255-lxm/agy-powertools-mods-delete-guard",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "查看 Delete Guard 防误删插件当前状态与拦截记录",
+    "开启或关闭 Delete Guard 的无人值守模式",
+    "测试 Delete Guard 是否能正确拦截高危递归删除命令"
+  ]
+}

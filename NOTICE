@@ -1,0 +1,11 @@
+Delete Guard (Powertools Mod) — agy-powertools-mods-delete-guard
+Licensed under the Apache License, Version 2.0.
+
+This companion plugin incorporates:
+1. Destructive recursive-delete lexical fuse rules adapted from CarlosZ16420/gravity-guardian
+   (Apache-2.0 License, src/AgApproval/DestructiveCommandGuard.cs).
+2. Native Guardian host binary (`native/ag-guardian-host.exe`), built from
+   CarlosZ16420/gravity-guardian and OpenAI Codex (Apache-2.0 License).
+   See `native/UPSTREAM-LICENSE`, `native/UPSTREAM-NOTICE`, and `native/SOURCE.json`
+   for exact provenance, build metadata, and SHA-256 checksum.
+3. Agy Powertools companion plugin conventions from WhiteBr1ck/agy-powertools.
