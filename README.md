@@ -26,12 +26,12 @@
      - **模型拒绝 / 审查不可用 + 无人值守关闭（默认）**：返回 `force_ask`，**弹出人工确认**
      - **模型拒绝 / 审查不可用 + 无人值守开启**：返回 `deny`，**直接拒绝不弹窗**
 4. **内置 Sidecar 侧栏控制面板**：
-   - 侧栏支持实时开关（硬熔断 / 涉及删除审查 / 无人值守模式）、选择审查模型与 `effort`、检测 `~/.codex` 凭证状态、命令规则静态试测与拦截日志查看。
+   - 侧栏支持实时开关（硬熔断 / 涉及删除审查 / 无人值守模式）、选择审查模型与 `effort`、检测 `~/.codex` 凭证状态、命令规则静态试测、拦截日志查看、内置审查引擎溯源展示，以及**手动检查更新与双重 SHA-256 校验安装**（平时零联网、不静默更新、不执行远程脚本，二进制未变自动复用本地文件）。
 
 ### 安装方式（Windows x64）
 
 #### 方式 A：下载完整安装包（推荐）
-1. 前往 [Releases](https://github.com/k08255-lxm/agy-powertools-mods-delete-guard/releases) 下载 `agy-powertools-mods-delete-guard-v1.0.1-win-x64.zip`。
+1. 前往 [Releases](https://github.com/k08255-lxm/agy-powertools-mods-delete-guard/releases) 下载 `agy-powertools-mods-delete-guard-v1.0.2-win-x64.zip`。
 2. 解压后运行其中的 `.\install.ps1`（或直接解压至 `~/.gemini/config/plugins/agy-powertools-mods-delete-guard/`）。
 3. 重启或刷新 Antigravity，在插件页或 **Powertools -> 设置 -> 高级功能 -> 插件的插件** 中启用。
 
@@ -50,7 +50,10 @@ cd agy-powertools-mods-delete-guard
 - **只读路径**：
   - 当前会话（及子代理父会话）的 `transcript.jsonl`（仅在触发 Layer 2 删除审查时读取用户授权指令）。
   - `~/.codex/`（仅由内置 `native/ag-guardian-host.exe` 复用你现有的 Codex 认证；本插件不读取或导出系统钥匙串、OAuth Refresh Token 或其他插件凭据）。
-- **外部网络请求**：仅在触发 Layer 2 删除审查（或主动点击认证检测）时，通过内置 `native/ag-guardian-host.exe` 按 `~/.codex` 配置向 Codex 审查接口发起请求；非删除命令与 Layer 1 硬熔断零网络请求。
+- **外部网络请求**：
+  - 删除审查：仅在触发 Layer 2 删除审查（或主动点击认证检测）时，通过内置 `native/ag-guardian-host.exe` 按 `~/.codex` 配置向 Codex 审查接口发起请求；非删除命令与 Layer 1 硬熔断零网络请求。
+  - 手动更新（默认零请求）：仅在侧栏手动点击 **「检查更新」** 时访问 `https://api.github.com/repos/k08255-lxm/agy-powertools-mods-delete-guard/releases/latest`；仅在用户再次点击 **「校验并安装」** 时从固定白名单 `https://github.com/k08255-lxm/agy-powertools-mods-delete-guard/releases/download/<tag>/` 下载，并强制校验 `SHA256SUMS.txt` 与 GitHub Release API `digest`；绝不执行下载包内的脚本，失败自动回滚。
+- **附件来源与可溯源声明**：完整来源、构建信息与本地一键核验命令见 [PROVENANCE.md](PROVENANCE.md)。
 - **注册的扩展点**：
   - `hooks.json`：`PreToolUse`（仅匹配 `run_command|mcp_agy-fast_fast_run_checks|mcp_agy-fast_fast_apply_edits`）
   - `sidecars/guard/sidecar.json`：仅监听 `127.0.0.1` 且校验 `ANTIGRAVITY_SIDECAR_UI_TOKEN` 的侧栏 Web UI（零 `innerHTML`/`eval`）

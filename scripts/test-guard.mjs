@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { evaluateDestructiveFuse, detectAnyDelete, inspectToolPayload, isRootPath } from '../lib/detector.mjs';
@@ -9,6 +10,7 @@ import { buildGuardianContext } from '../lib/transcript.mjs';
 import { checkGuardianAuth, mapAssessmentToDecision, mapReviewErrorToDecision, verifyGuardianBinary } from '../lib/guardian.mjs';
 import { evaluateHookPayload } from '../lib/engine.mjs';
 import { resolvePaths } from '../lib/paths.mjs';
+import { createUpdater, compareSemver, isSafeDownloadUrl, parseSha256Sums } from '../lib/updater.mjs';
 import { startSidecar } from '../sidecars/guard/main.mjs';
 
 let passed = 0;
@@ -388,7 +390,125 @@ await test('Sidecar HTTP auth, live settings toggle, rule tester, and warm /inte
   }
 });
 
-// 6. Bundled native binary integrity & Codex auth check
+// 6. Updater provenance, dual digest verification, binary reuse, and rollback
+await test('Updater enforces URL allowlist, SHA-256 + API digest checks, binary reuse, and preserves plugin_data', async () => {
+  assert.equal(compareSemver('1.0.2', '1.0.1'), 1);
+  assert.equal(compareSemver('1.0.1', '1.0.1'), 0);
+  assert.equal(compareSemver('1.0.0', '1.0.2'), -1);
+
+  assert.equal(
+    isSafeDownloadUrl('https://github.com/k08255-lxm/agy-powertools-mods-delete-guard/releases/download/v1.0.2/pkg.zip', 'v1.0.2'),
+    true,
+  );
+  assert.equal(isSafeDownloadUrl('https://evil.example/pkg.zip', 'v1.0.2'), false);
+  assert.equal(
+    isSafeDownloadUrl('https://github.com/other/repo/releases/download/v1.0.2/pkg.zip', 'v1.0.2'),
+    false,
+  );
+  assert.equal(
+    isSafeDownloadUrl('https://github.com/k08255-lxm/agy-powertools-mods-delete-guard/releases/download/v1.0.2/pkg.zip?x=1', 'v1.0.2'),
+    false,
+  );
+
+  const sums = parseSha256Sums('\uFEFF' + 'a'.repeat(64) + '  pkg.zip\n' + 'b'.repeat(64) + ' *other.zip\n');
+  assert.equal(sums.get('pkg.zip'), 'a'.repeat(64));
+  assert.equal(sums.get('other.zip'), 'b'.repeat(64));
+
+  const tempData = mkdtempSync(join(tmpdir(), 'dg-upd-data-'));
+  const tempRoot = mkdtempSync(join(tmpdir(), 'dg-upd-root-'));
+  try {
+    mkdirSync(join(tempRoot, 'native'), { recursive: true });
+    const fakeExe = Buffer.from('verified-native-binary');
+    const fakeExeSha = createHash('sha256').update(fakeExe).digest('hex');
+    writeFileSync(join(tempRoot, 'native', 'ag-guardian-host.exe'), fakeExe);
+    writeFileSync(join(tempRoot, 'plugin.json'), JSON.stringify({ name: 'agy-powertools-mods-delete-guard', version: '1.0.1' }));
+    writeFileSync(join(tempData, 'config.json'), JSON.stringify({ unattendedMode: true }));
+
+    const sourceZipBytes = Buffer.from('fake-source-zip-content');
+    const sourceZipSha = createHash('sha256').update(sourceZipBytes).digest('hex');
+    const tag = 'v1.0.2';
+    const assetName = `agy-powertools-mods-delete-guard-${tag}-source.zip`;
+    const baseDl = `https://github.com/k08255-lxm/agy-powertools-mods-delete-guard/releases/download/${tag}`;
+
+    const makeMockFetch = (overrideSumsHash, overrideApiDigest) => async (url) => {
+      if (url.includes('/releases/latest') || url.includes(`/releases/tags/${tag}`)) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            tag_name: tag,
+            html_url: `https://github.com/k08255-lxm/agy-powertools-mods-delete-guard/releases/tag/${tag}`,
+            body: 'Release notes',
+            assets: [
+              { name: 'SHA256SUMS.txt', browser_download_url: `${baseDl}/SHA256SUMS.txt`, size: 90 },
+              {
+                name: assetName,
+                browser_download_url: `${baseDl}/${assetName}`,
+                size: sourceZipBytes.length,
+                digest: `sha256:${overrideApiDigest}`,
+              },
+            ],
+          }),
+        };
+      }
+      if (url.endsWith('/SHA256SUMS.txt')) {
+        const text = `${overrideSumsHash}  ${assetName}\n`;
+        return { ok: true, status: 200, arrayBuffer: async () => Buffer.from(text, 'utf8') };
+      }
+      if (url.endsWith(`/${assetName}`)) {
+        return { ok: true, status: 200, arrayBuffer: async () => sourceZipBytes };
+      }
+      return { ok: false, status: 404 };
+    };
+
+    const mockExtract = async (_zipPath, destDir) => {
+      mkdirSync(join(destDir, 'native'), { recursive: true });
+      writeFileSync(join(destDir, 'plugin.json'), JSON.stringify({ name: 'agy-powertools-mods-delete-guard', version: '1.0.2' }));
+      writeFileSync(join(destDir, 'native', 'SOURCE.json'), JSON.stringify({ protocol: 'ag-guardian-v5', binarySha256: fakeExeSha }));
+    };
+
+    // Case A: Bad SHA256SUMS hash aborts without overwriting v1.0.1
+    const badUpdater = createUpdater({
+      env: { ...process.env, DELETE_GUARD_DATA_DIR: tempData },
+      currentVersion: '1.0.1',
+      pluginRootOverride: tempRoot,
+      fetchImpl: makeMockFetch('0'.repeat(64), sourceZipSha),
+      extractZipFn: mockExtract,
+    });
+    const badStart = await badUpdater.install({ tag, version: '1.0.2' });
+    await badStart._done;
+    assert.equal(badUpdater.getStatus().status, 'failed');
+    assert.match(badUpdater.getStatus().error, /SHA-256/);
+    assert.equal(JSON.parse(readFileSync(join(tempRoot, 'plugin.json'), 'utf8')).version, '1.0.1');
+
+    // Case B: Good dual digest reuses local binary & preserves plugin_data/config.json
+    const goodUpdater = createUpdater({
+      env: { ...process.env, DELETE_GUARD_DATA_DIR: tempData },
+      currentVersion: '1.0.1',
+      pluginRootOverride: tempRoot,
+      fetchImpl: makeMockFetch(sourceZipSha, sourceZipSha),
+      extractZipFn: mockExtract,
+    });
+    const checkRes = await goodUpdater.check();
+    assert.equal(checkRes.status, 'available');
+    assert.equal(checkRes.canInstall, true);
+    assert.equal(checkRes.provenance.packageApiSha256, sourceZipSha);
+
+    const goodStart = await goodUpdater.install({ tag, version: '1.0.2' });
+    await goodStart._done;
+    const finalStatus = goodUpdater.getStatus();
+    assert.equal(finalStatus.status, 'completed');
+    assert.equal(finalStatus.reusedBinary, true);
+    assert.equal(finalStatus.verifiedSha256, sourceZipSha);
+    assert.equal(JSON.parse(readFileSync(join(tempRoot, 'plugin.json'), 'utf8')).version, '1.0.2');
+    assert.equal(JSON.parse(readFileSync(join(tempData, 'config.json'), 'utf8')).unattendedMode, true);
+  } finally {
+    rmSync(tempData, { recursive: true, force: true });
+    rmSync(tempRoot, { recursive: true, force: true });
+  }
+});
+
+// 7. Bundled native binary integrity & Codex auth check
 await test('Bundled native/ag-guardian-host.exe SHA-256 verification and --check-auth work standalone', async () => {
   const paths = resolvePaths();
   const info = verifyGuardianBinary(paths);

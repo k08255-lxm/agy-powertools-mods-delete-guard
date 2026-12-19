@@ -1,7 +1,7 @@
 ﻿[CmdletBinding()]
 param(
   [string]$InstallDir = (Join-Path $HOME '.gemini\config\plugins\agy-powertools-mods-delete-guard'),
-  [string]$ReleaseTag = 'v1.0.1',
+  [string]$ReleaseTag = 'v1.0.2',
   [string]$Repo = 'k08255-lxm/agy-powertools-mods-delete-guard',
   [switch]$SkipBinaryDownload
 )
@@ -15,7 +15,7 @@ New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
 
 # Copy plugin files (excluding .git and dist)
 $items = @(
-  'plugin.json', 'hooks.json', 'LICENSE', 'NOTICE', 'README.md',
+  'plugin.json', 'hooks.json', 'LICENSE', 'NOTICE', 'PROVENANCE.md', 'README.md',
   'install.ps1', 'uninstall.ps1', 'assets', 'lib', 'scripts', 'sidecars', 'skills', 'native'
 )
 foreach ($item in $items) {

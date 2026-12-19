@@ -8,6 +8,7 @@ import { ALLOWED_EFFORTS, PRESET_MODELS, readConfig, updateConfig } from '../../
 import { inspectToolPayload } from '../../lib/detector.mjs';
 import { NativeGuardianClient, checkGuardianAuth } from '../../lib/guardian.mjs';
 import { PLUGIN_ID, PLUGIN_VERSION, resolvePaths } from '../../lib/paths.mjs';
+import { RELEASE_PAGE_PREFIX, createUpdater, readLocalBinaryProvenance } from '../../lib/updater.mjs';
 
 function findPreloadJs(env = process.env) {
   const candidates = [
@@ -191,6 +192,25 @@ function renderWebUiHtml() {
     .tag-deny { background: rgba(220, 38, 38, 0.16); color: var(--error, #dc2626); }
     .tag-ask { background: rgba(245, 158, 11, 0.18); color: var(--warning, #d97706); }
     .tag-allow { background: rgba(22, 163, 74, 0.16); color: var(--success, #16a34a); }
+    a.link-btn {
+      display: inline-block; font-size: 12px; color: var(--primary, #2563eb);
+      text-decoration: none;
+    }
+    a.link-btn:hover { text-decoration: underline; }
+    .kv-box {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px; line-height: 1.55; word-break: break-all;
+      padding: 8px; border-radius: 7px;
+      border: 1px solid var(--border, rgba(127, 127, 127, 0.18));
+      background: rgba(127, 127, 127, 0.06);
+      white-space: pre-wrap;
+    }
+    .update-notes {
+      margin: 0; font-size: 12px; line-height: 1.5; white-space: pre-wrap;
+      padding: 8px; border-radius: 7px; max-height: 160px; overflow: auto;
+      border: 1px solid var(--border, rgba(127, 127, 127, 0.18));
+      background: rgba(127, 127, 127, 0.05);
+    }
   </style>
 </head>
 <body>
@@ -199,7 +219,7 @@ function renderWebUiHtml() {
       <div class="row">
         <div class="title-group">
           <h1>Delete Guard</h1>
-          <span class="pill" id="version-pill">v1.0.1</span>
+          <span class="pill" id="version-pill">v1.0.2</span>
         </div>
         <div class="row">
           <span class="pill">
@@ -295,6 +315,25 @@ function renderWebUiHtml() {
 
     <section class="card">
       <div class="row">
+        <h2>更新与附件溯源</h2>
+        <div class="row">
+          <button type="button" class="secondary" id="check-update-btn">检查更新</button>
+          <button type="button" id="install-update-btn" hidden>校验并安装</button>
+        </div>
+      </div>
+      <div class="muted">平时零联网；仅点击「检查更新」时访问 api.github.com，点击安装后从固定本仓库 Release 下载并强制校验 SHA256SUMS.txt 与 API digest（不执行远程脚本，二进制哈希未变自动复用本地文件）。</div>
+      <div class="feedback" id="update-feedback" hidden></div>
+      <div class="kv-box" id="update-provenance" hidden></div>
+      <div class="row" id="update-links" hidden>
+        <a class="link-btn" id="update-release-link" target="_blank" rel="noopener noreferrer" hidden>查看 Release 页面</a>
+        <a class="link-btn" id="update-sums-link" target="_blank" rel="noopener noreferrer" hidden>查看 SHA256SUMS.txt</a>
+      </div>
+      <pre class="update-notes" id="update-notes" hidden></pre>
+      <div class="kv-box" id="binary-provenance">正在读取内置审查引擎溯源信息…</div>
+    </section>
+
+    <section class="card">
+      <div class="row">
         <h2>最近拦截与审查记录</h2>
         <div class="row">
           <button type="button" class="secondary" id="refresh-btn">刷新</button>
@@ -338,6 +377,18 @@ function renderWebUiHtml() {
       const refreshBtn = el('refresh-btn');
       const clearBtn = el('clear-btn');
       const logList = el('log-list');
+      const checkUpdateBtn = el('check-update-btn');
+      const installUpdateBtn = el('install-update-btn');
+      const updateFeedback = el('update-feedback');
+      const updateProvenance = el('update-provenance');
+      const updateLinks = el('update-links');
+      const updateReleaseLink = el('update-release-link');
+      const updateSumsLink = el('update-sums-link');
+      const updateNotes = el('update-notes');
+      const binaryProvenance = el('binary-provenance');
+      const RELEASE_PREFIX = ${JSON.stringify(RELEASE_PAGE_PREFIX).replaceAll('<', '\\u003c')};
+      let pendingUpdate = null;
+      let updatePollTimer = null;
 
       versionPill.textContent = 'v' + VERSION;
 
@@ -475,6 +526,16 @@ function renderWebUiHtml() {
         reviewerState.textContent = '审查进程：' + (data.guardianRunning ? '热启动待命中' : '按需启动');
         renderAuth(data.auth);
         renderLogs(data.recent || []);
+        if (data.binaryProvenance) {
+          const bp = data.binaryProvenance;
+          binaryProvenance.textContent = [
+            '当前审查引擎溯源（native/ag-guardian-host.exe）',
+            '上游仓库：' + bp.upstreamRepo + ' (' + bp.upstreamRelease + ')',
+            '底层源码：' + bp.codexRepository + ' @ ' + bp.upstreamCommit,
+            '协议/目标：' + bp.protocol + ' / ' + bp.target + (bp.builtAt ? ' · 构建于 ' + bp.builtAt : ''),
+            'SHA-256：' + bp.binarySha256 + (bp.binaryPresent ? '（本地文件存在）' : '（本地缺失）'),
+          ].join('\n');
+        }
       }
 
       async function fetchStatus() {
@@ -567,6 +628,136 @@ function renderWebUiHtml() {
         }
       });
 
+      function isSafeRepoUrl(u) {
+        return typeof u === 'string' && u.startsWith(RELEASE_PREFIX);
+      }
+
+      function renderUpdateProgress(st) {
+        if (!st || !st.status || st.status === 'idle') return;
+        const map = {
+          preparing: '正在准备更新并读取 Release 元信息…',
+          downloading: '正在从固定仓库下载 ' + (st.packageName || '更新包') + '…',
+          verifying: '正在进行 SHA256SUMS.txt 与 GitHub API digest 双重校验…',
+          installing: '正在备份旧版并安全替换文件（保留 plugin_data）…',
+          completed: '更新完成：v' + (st.targetVersion || '')
+            + '（已校验 SHA-256：' + (st.verifiedSha256 ? st.verifiedSha256.slice(0, 16) + '…' : 'OK')
+            + (st.reusedBinary ? '，已复用本地审查引擎未重下 45 MB' : '')
+            + '）。请刷新/重启 Antigravity 或重新启用插件以加载新版界面；Hook 下次命令即生效。',
+          failed: '更新已中止（未破坏原安装）：' + (st.error || '未知错误'),
+        };
+        showNotice(updateFeedback, map[st.status] || st.status);
+        const active = ['preparing', 'downloading', 'verifying', 'installing'].includes(st.status);
+        checkUpdateBtn.disabled = active;
+        installUpdateBtn.disabled = active;
+        if (!active && updatePollTimer) {
+          clearInterval(updatePollTimer);
+          updatePollTimer = null;
+          if (st.status === 'completed') installUpdateBtn.hidden = true;
+        }
+      }
+
+      function startUpdatePoll() {
+        if (updatePollTimer) clearInterval(updatePollTimer);
+        updatePollTimer = setInterval(async () => {
+          try {
+            const res = await fetch(apiUrl('/api/update/status'), { headers: apiHeaders(false) });
+            if (!res.ok) return;
+            const st = await res.json();
+            renderUpdateProgress(st);
+          } catch {}
+        }, 700);
+      }
+
+      checkUpdateBtn.addEventListener('click', async () => {
+        checkUpdateBtn.disabled = true;
+        installUpdateBtn.hidden = true;
+        updateProvenance.hidden = true;
+        updateLinks.hidden = true;
+        updateNotes.hidden = true;
+        showNotice(updateFeedback, '正在查询 GitHub Releases…');
+        try {
+          const res = await fetch(apiUrl('/api/update/check'), { method: 'POST', headers: apiHeaders(true), body: '{}' });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.error || '检查失败');
+          if (data.status === 'current') {
+            pendingUpdate = null;
+            showNotice(updateFeedback, '当前已是最新版本（v' + data.currentVersion + '，远端最新 v' + data.latestVersion + '）。');
+            return;
+          }
+          if (data.status !== 'available') {
+            pendingUpdate = null;
+            showNotice(updateFeedback, data.error || '检查更新失败。');
+            return;
+          }
+          pendingUpdate = data;
+          showNotice(updateFeedback, '发现新版本：v' + data.latestVersion + '（当前 v' + data.currentVersion + '）');
+          const prov = data.provenance || {};
+          const sizeText = typeof prov.packageSizeBytes === 'number'
+            ? (prov.packageSizeBytes < 1048576 ? Math.round(prov.packageSizeBytes / 1024) + ' KB' : (prov.packageSizeBytes / 1048576).toFixed(2) + ' MB')
+            : '未知';
+          updateProvenance.textContent = [
+            '待下载附件：' + (data.packageName || '未知') + '（' + sizeText + '，' + (data.packageKind === 'source' ? '纯源码包，哈希不变可复用本地二进制' : '完整包') + '）',
+            '固定下载源：' + (prov.downloadBaseUrl || ''),
+            '校验方式：' + (prov.verifySource || 'SHA256SUMS.txt'),
+            prov.packageApiSha256 ? ('API digest：' + prov.packageApiSha256) : 'API digest：（未提供，仅校验 SHA256SUMS.txt）',
+          ].join('\n');
+          updateProvenance.hidden = false;
+
+          let hasLink = false;
+          if (isSafeRepoUrl(prov.releaseUrl || data.releaseUrl)) {
+            updateReleaseLink.href = prov.releaseUrl || data.releaseUrl;
+            updateReleaseLink.hidden = false;
+            hasLink = true;
+          } else {
+            updateReleaseLink.hidden = true;
+          }
+          if (isSafeRepoUrl(prov.sumsUrl)) {
+            updateSumsLink.href = prov.sumsUrl;
+            updateSumsLink.hidden = false;
+            hasLink = true;
+          } else {
+            updateSumsLink.hidden = true;
+          }
+          updateLinks.hidden = !hasLink;
+
+          if (data.notes) {
+            updateNotes.textContent = data.notes;
+            updateNotes.hidden = false;
+          }
+          if (data.canInstall) {
+            installUpdateBtn.textContent = '校验并安装 v' + data.latestVersion;
+            installUpdateBtn.hidden = false;
+            installUpdateBtn.disabled = false;
+          }
+        } catch (err) {
+          showNotice(updateFeedback, '检查更新失败：' + (err.message || err));
+        } finally {
+          checkUpdateBtn.disabled = false;
+        }
+      });
+
+      installUpdateBtn.addEventListener('click', async () => {
+        if (!pendingUpdate || !pendingUpdate.tag) return;
+        installUpdateBtn.disabled = true;
+        checkUpdateBtn.disabled = true;
+        showNotice(updateFeedback, '正在启动更新与 SHA-256 校验…');
+        try {
+          const res = await fetch(apiUrl('/api/update/install'), {
+            method: 'POST',
+            headers: apiHeaders(true),
+            body: JSON.stringify({ tag: pendingUpdate.tag, version: pendingUpdate.latestVersion }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.error || '启动更新失败');
+          renderUpdateProgress(data);
+          startUpdatePoll();
+        } catch (err) {
+          showNotice(updateFeedback, '更新启动失败：' + (err.message || err));
+          checkUpdateBtn.disabled = false;
+          installUpdateBtn.disabled = false;
+        }
+      });
+
       refreshBtn.addEventListener('click', () => { void fetchStatus(); });
       clearBtn.addEventListener('click', async () => {
         await fetch(apiUrl('/api/logs/clear'), { method: 'POST', headers: apiHeaders(true), body: '{}' });
@@ -583,10 +774,11 @@ function renderWebUiHtml() {
 </html>`;
 }
 
-export async function startSidecar({ env = process.env, reviewClient = null } = {}) {
+export async function startSidecar({ env = process.env, reviewClient = null, updaterOverride = null } = {}) {
   const paths = resolvePaths(env);
   const preloadJs = findPreloadJs(env);
   const guardian = reviewClient || new NativeGuardianClient({ env });
+  const updater = updaterOverride || createUpdater({ env, currentVersion: PLUGIN_VERSION });
   let cachedAuth = null;
 
   const refreshAuth = async () => {
@@ -695,7 +887,32 @@ export async function startSidecar({ env = process.env, reviewClient = null } = 
           recent: audit.recent,
           auth: cachedAuth,
           guardianRunning: guardian.isRunning(),
+          binaryProvenance: readLocalBinaryProvenance(env),
+          update: updater.getStatus(),
         });
+        return;
+      }
+      if (req.method === 'GET' && url.pathname === '/api/update/status') {
+        sendJson(res, 200, updater.getStatus());
+        return;
+      }
+      if (req.method === 'POST' && url.pathname === '/api/update/check') {
+        try {
+          const result = await updater.check();
+          sendJson(res, 200, result);
+        } catch (error) {
+          sendJson(res, 500, { status: 'error', error: error?.message || String(error) });
+        }
+        return;
+      }
+      if (req.method === 'POST' && url.pathname === '/api/update/install') {
+        try {
+          const body = await readJsonBody(req, 4 * 1024);
+          const result = await updater.install({ tag: body?.tag, version: body?.version });
+          sendJson(res, 200, { ok: result.ok, status: result.status, targetVersion: result.targetVersion, tag: result.tag, error: result.error });
+        } catch (error) {
+          sendJson(res, 400, { ok: false, error: error?.message || String(error) });
+        }
         return;
       }
       if (req.method === 'POST' && url.pathname === '/api/config') {
