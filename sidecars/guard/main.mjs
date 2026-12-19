@@ -68,7 +68,7 @@ function sendJson(res, status, data) {
   res.end(JSON.stringify(data));
 }
 
-function renderWebUiHtml() {
+export function renderWebUiHtml() {
   const presetsJson = JSON.stringify(PRESET_MODELS).replaceAll('<', '\\u003c');
   const effortsJson = JSON.stringify(ALLOWED_EFFORTS).replaceAll('<', '\\u003c');
   const versionJson = JSON.stringify(PLUGIN_VERSION).replaceAll('<', '\\u003c');
@@ -219,7 +219,7 @@ function renderWebUiHtml() {
       <div class="row">
         <div class="title-group">
           <h1>Delete Guard</h1>
-          <span class="pill" id="version-pill">v1.0.4</span>
+          <span class="pill" id="version-pill">v1.0.5</span>
         </div>
         <div class="row">
           <span class="pill">
@@ -551,7 +551,7 @@ function renderWebUiHtml() {
             '底层源码：' + bp.codexRepository + ' @ ' + bp.upstreamCommit,
             '协议/目标：' + bp.protocol + ' / ' + bp.target + (bp.builtAt ? ' · 构建于 ' + bp.builtAt : ''),
             'SHA-256：' + bp.binarySha256 + (bp.binaryPresent ? '（本地文件存在）' : '（本地缺失）'),
-          ].join('\n');
+          ].join('\\n');
         }
       }
 
@@ -735,7 +735,7 @@ function renderWebUiHtml() {
             '固定下载源：' + (prov.downloadBaseUrl || ''),
             '校验方式：' + (prov.verifySource || 'SHA256SUMS.txt'),
             prov.packageApiSha256 ? ('API digest：' + prov.packageApiSha256) : 'API digest：（未提供，仅校验 SHA256SUMS.txt）',
-          ].join('\n');
+          ].join('\\n');
           updateProvenance.hidden = false;
 
           let hasLink = false;

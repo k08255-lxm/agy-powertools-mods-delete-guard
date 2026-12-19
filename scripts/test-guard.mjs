@@ -11,7 +11,8 @@ import { checkGuardianAuth, mapAssessmentToDecision, mapReviewErrorToDecision, v
 import { evaluateHookPayload } from '../lib/engine.mjs';
 import { resolvePaths } from '../lib/paths.mjs';
 import { createUpdater, compareSemver, isSafeDownloadUrl, parseSha256Sums } from '../lib/updater.mjs';
-import { startSidecar } from '../sidecars/guard/main.mjs';
+import { startSidecar, renderWebUiHtml } from '../sidecars/guard/main.mjs';
+import vm from 'node:vm';
 
 let passed = 0;
 async function test(name, fn) {
@@ -316,6 +317,13 @@ await test('Sidecar HTTP auth, live settings toggle, rule tester, and warm /inte
 
   const sidecar = await startSidecar({ env: testEnv, reviewClient: mockGuardian });
   try {
+    // Verify rendered Sidecar inline <script> parses cleanly (no template-escaping SyntaxError)
+    const renderedHtml = renderWebUiHtml();
+    const inlineScripts = [...renderedHtml.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+    assert.equal(inlineScripts.length, 1, 'Expected exactly one inline <script> in Sidecar Web UI');
+    new vm.Script(inlineScripts[0][1], { filename: 'sidecar-ui.js' });
+    assert.match(inlineScripts[0][1], /window\.sidecar\.fetch/);
+
     // 401 without token
     const unauth = await fetch(`http://127.0.0.1:${webPort}/api/status`);
     assert.equal(unauth.status, 401);
