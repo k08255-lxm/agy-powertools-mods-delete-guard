@@ -31,7 +31,7 @@
 ### 安装方式（Windows x64）
 
 #### 方式 A：下载完整安装包（推荐）
-1. 前往 [Releases](https://github.com/k08255-lxm/agy-powertools-mods-delete-guard/releases) 下载 `agy-powertools-mods-delete-guard-v1.0.0-win-x64.zip`。
+1. 前往 [Releases](https://github.com/k08255-lxm/agy-powertools-mods-delete-guard/releases) 下载 `agy-powertools-mods-delete-guard-v1.0.1-win-x64.zip`。
 2. 解压后运行其中的 `.\install.ps1`（或直接解压至 `~/.gemini/config/plugins/agy-powertools-mods-delete-guard/`）。
 3. 重启或刷新 Antigravity，在插件页或 **Powertools -> 设置 -> 高级功能 -> 插件的插件** 中启用。
 
