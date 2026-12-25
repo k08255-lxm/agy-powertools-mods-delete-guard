@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
@@ -317,8 +318,9 @@ await test('Sidecar HTTP auth, live settings toggle, rule tester, and warm /inte
 
   const sidecar = await startSidecar({ env: testEnv, reviewClient: mockGuardian });
   try {
-    // Verify rendered Sidecar inline <script> parses cleanly (no template-escaping SyntaxError)
+    // Verify rendered Sidecar inline <script> parses cleanly (no template-escaping SyntaxError) and uses no unsafe DOM sinks
     const renderedHtml = renderWebUiHtml();
+    assert.doesNotMatch(renderedHtml, /\binnerHTML\b|\bouterHTML\b|\beval\s*\(/);
     const inlineScripts = [...renderedHtml.matchAll(/<script>([\s\S]*?)<\/script>/g)];
     assert.equal(inlineScripts.length, 1, 'Expected exactly one inline <script> in Sidecar Web UI');
     new vm.Script(inlineScripts[0][1], { filename: 'sidecar-ui.js' });
@@ -516,7 +518,42 @@ await test('Updater enforces URL allowlist, SHA-256 + API digest checks, binary 
   }
 });
 
-// 7. Bundled native binary integrity & Codex auth check
+// 7. Windows PATH-resilient hook launcher (hooks.json -> scripts/run-hook.cmd)
+await test('hooks.json invokes run-hook.cmd and cmd /c executes hook cleanly even with malformed PATH', () => {
+  const paths = resolvePaths();
+  const hooksJson = JSON.parse(readFileSync(join(paths.pluginRoot, 'hooks.json'), 'utf8'));
+  const cmdStr = hooksJson?.['delete-guard']?.PreToolUse?.[0]?.hooks?.[0]?.command;
+  assert.equal(cmdStr, '.\\scripts\\run-hook.cmd');
+
+  if (process.platform !== 'win32') return;
+  const tempData = mkdtempSync(join(tmpdir(), 'dg-cmd-data-'));
+  try {
+    const brokenEnv = {
+      ...process.env,
+      DELETE_GUARD_DATA_DIR: tempData,
+      PATH: 'C:\\Windows\\System32;C:\\Program Files\\nodejs\\";C:\\NonExistent',
+    };
+    const safeOut = execFileSync(process.env.ComSpec || 'cmd.exe', ['/d', '/c', '.\\scripts\\run-hook.cmd'], {
+      cwd: paths.pluginRoot,
+      env: brokenEnv,
+      input: JSON.stringify({ toolCall: { name: 'run_command', args: { CommandLine: 'git status' } } }),
+      encoding: 'utf8',
+    });
+    assert.deepEqual(JSON.parse(safeOut.trim()), { decision: 'allow' });
+
+    const fuseOut = execFileSync(process.env.ComSpec || 'cmd.exe', ['/d', '/c', '.\\scripts\\run-hook.cmd'], {
+      cwd: paths.pluginRoot,
+      env: brokenEnv,
+      input: JSON.stringify({ toolCall: { name: 'run_command', args: { CommandLine: 'Remove-Item C:\\ -Recurse -Force' } } }),
+      encoding: 'utf8',
+    });
+    assert.equal(JSON.parse(fuseOut.trim()).decision, 'deny');
+  } finally {
+    rmSync(tempData, { recursive: true, force: true });
+  }
+});
+
+// 8. Bundled native binary integrity & Codex auth check
 await test('Bundled native/ag-guardian-host.exe SHA-256 verification and --check-auth work standalone', async () => {
   const paths = resolvePaths();
   const info = verifyGuardianBinary(paths);

@@ -1,7 +1,7 @@
 ﻿[CmdletBinding()]
 param(
   [string]$InstallDir = (Join-Path $HOME '.gemini\config\plugins\agy-powertools-mods-delete-guard'),
-  [string]$ReleaseTag = 'v1.0.5',
+  [string]$ReleaseTag = 'v1.0.6',
   [string]$Repo = 'k08255-lxm/agy-powertools-mods-delete-guard',
   [switch]$SkipBinaryDownload
 )
@@ -29,6 +29,14 @@ foreach ($item in $items) {
       Copy-Item -Path $srcPath -Destination $dstPath -Force
     }
   }
+}
+
+# Record resolved node.exe path so cmd /c PreToolUse hooks keep working even if PATH is malformed or truncated
+$nodeCmd = Get-Command node -ErrorAction SilentlyContinue
+if ($nodeCmd -and $nodeCmd.Source -and (Test-Path $nodeCmd.Source)) {
+  $nodePathFile = Join-Path $InstallDir 'scripts\.node-path'
+  [System.IO.File]::WriteAllText($nodePathFile, $nodeCmd.Source, [System.Text.UTF8Encoding]::new($false))
+  Write-Host "  [OK] Recorded Node.js path for hook launcher: $($nodeCmd.Source)" -ForegroundColor Green
 }
 
 # Ensure native/ag-guardian-host.exe is present and SHA-256 verified against native/SOURCE.json

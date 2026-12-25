@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node ./scripts/hook.mjs",
+            "command": ".\\scripts\\run-hook.cmd",
             "timeout": 95
           }
         ]

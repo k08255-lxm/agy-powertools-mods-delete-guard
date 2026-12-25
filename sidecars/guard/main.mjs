@@ -72,6 +72,7 @@ export function renderWebUiHtml() {
   const presetsJson = JSON.stringify(PRESET_MODELS).replaceAll('<', '\\u003c');
   const effortsJson = JSON.stringify(ALLOWED_EFFORTS).replaceAll('<', '\\u003c');
   const versionJson = JSON.stringify(PLUGIN_VERSION).replaceAll('<', '\\u003c');
+  const releasePrefixJson = JSON.stringify(RELEASE_PAGE_PREFIX).replaceAll('<', '\\u003c');
 
   return `<!doctype html>
 <html lang="zh-CN">
@@ -83,264 +84,689 @@ export function renderWebUiHtml() {
   <style>
     :root {
       color-scheme: light dark;
+      --dg-canvas: var(--background, #fafafa);
+      --dg-plate: var(--card, color-mix(in srgb, var(--foreground, #1f2328) 3%, transparent));
+      --dg-plate-elev: var(--background, #ffffff);
+      --dg-recess: color-mix(in srgb, var(--foreground, #1f2328) 4.5%, transparent);
+      --dg-hover: color-mix(in srgb, var(--foreground, #1f2328) 6%, transparent);
+      --dg-hairline: var(--border, rgba(127, 127, 127, 0.18));
+      --dg-hairline-strong: color-mix(in srgb, var(--foreground, #1f2328) 20%, transparent);
+      --dg-ink-1: var(--foreground, #111827);
+      --dg-ink-2: color-mix(in srgb, var(--foreground, #111827) 80%, transparent);
+      --dg-ink-3: var(--muted-foreground, #667085);
+      --dg-ink-4: color-mix(in srgb, var(--muted-foreground, #667085) 78%, transparent);
+      --dg-accent: var(--primary, #2563eb);
+      --dg-accent-fg: var(--primary-foreground, #ffffff);
+      --dg-armed: var(--success, #16a34a);
+      --dg-caution: var(--warning, #d97706);
+      --dg-trip: var(--error, #dc2626);
+      --dg-radius-lg: var(--radius, 12px);
+      --dg-radius-md: 8px;
+      --dg-radius-sm: 6px;
+      --dg-ease: cubic-bezier(0.23, 1, 0.32, 1);
+      --dg-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Cascadia Mono", monospace;
     }
-    * { box-sizing: border-box; }
+    *, *::before, *::after { box-sizing: border-box; }
     [hidden] { display: none !important; }
     body {
       margin: 0;
       padding: 14px;
-      background: var(--background, #fafafa);
-      color: var(--foreground, #1f2328);
-      font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--dg-canvas);
+      color: var(--dg-ink-1);
+      font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      container: dg-sidecar / inline-size;
     }
-    .stack { display: flex; flex-direction: column; gap: 12px; max-width: 680px; margin: 0 auto; }
-    .card {
-      border: 1px solid var(--border, rgba(127, 127, 127, 0.22));
-      background: var(--card, rgba(127, 127, 127, 0.05));
-      border-radius: var(--radius, 12px);
-      padding: 14px;
+    .dg-stack {
       display: flex;
       flex-direction: column;
+      gap: 14px;
+      max-width: 760px;
+      margin: 0 auto;
+    }
+
+    /* Focal Header: Safety Interlock + Integrated Telemetry Strip */
+    .dg-interlock {
+      background: var(--dg-plate);
+      border: 1px solid var(--dg-hairline);
+      border-radius: var(--dg-radius-lg);
+      overflow: hidden;
+    }
+    .dg-interlock-top {
+      padding: 14px 16px 12px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .dg-brand {
+      display: flex;
+      align-items: flex-start;
       gap: 10px;
+      min-width: 0;
+      flex: 1 1 220px;
     }
-    .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-    .title-group { display: flex; align-items: center; gap: 8px; }
-    h1 { margin: 0; font-size: 15px; font-weight: 600; }
-    h2 { margin: 0; font-size: 13px; font-weight: 600; }
-    .muted { font-size: 12px; color: var(--muted-foreground, #667085); }
-    .pill {
-      display: inline-flex; align-items: center; gap: 6px;
-      font-size: 11px; font-weight: 500;
-      padding: 3px 8px; border-radius: 999px;
-      border: 1px solid var(--border, rgba(127, 127, 127, 0.22));
-      background: var(--background, transparent);
+    .dg-emblem {
+      width: 34px;
+      height: 34px;
+      flex: none;
+      border-radius: var(--dg-radius-md);
+      border: 1px solid var(--dg-hairline);
+      background: var(--dg-recess);
+      display: grid;
+      place-items: center;
+      color: var(--dg-armed);
     }
-    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--warning, #f59e0b); flex-shrink: 0; }
-    .dot[data-ok="true"] { background: var(--success, #16a34a); }
-    .dot[data-err="true"] { background: var(--error, #dc2626); }
-    .stats {
+    .dg-emblem[data-posture="caution"] { color: var(--dg-caution); }
+    .dg-emblem[data-posture="off"] { color: var(--dg-ink-4); }
+    .dg-heading {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+    .dg-title-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+    h1 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      line-height: 1.25;
+      color: var(--dg-ink-1);
+    }
+    h2 {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: -0.005em;
+      color: var(--dg-ink-1);
+    }
+    .dg-ver {
+      font-family: var(--dg-mono);
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--dg-ink-4);
+      padding: 1px 6px;
+      border-radius: var(--dg-radius-sm);
+      border: 1px solid var(--dg-hairline);
+    }
+    .dg-sub {
+      margin: 0;
+      font-size: 12px;
+      color: var(--dg-ink-3);
+      text-wrap: pretty;
+    }
+    .dg-status-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .dg-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 26px;
+      padding: 0 9px;
+      border-radius: 999px;
+      border: 1px solid var(--dg-hairline);
+      background: var(--dg-recess);
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--dg-ink-2);
+      white-space: nowrap;
+    }
+    .dg-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--dg-ink-4);
+      flex: none;
+    }
+    .dg-dot[data-tone="armed"] { background: var(--dg-armed); }
+    .dg-dot[data-tone="caution"] { background: var(--dg-caution); }
+    .dg-dot[data-tone="trip"] { background: var(--dg-trip); }
+
+    .dg-telemetry {
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
+      border-top: 1px solid var(--dg-hairline);
+      background: color-mix(in srgb, var(--dg-recess) 55%, transparent);
+    }
+    .dg-metric {
+      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      position: relative;
+    }
+    .dg-metric + .dg-metric::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 9px;
+      bottom: 9px;
+      width: 1px;
+      background: var(--dg-hairline);
+    }
+    .dg-metric-label {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--dg-ink-3);
+    }
+    .dg-metric-num {
+      font-size: 19px;
+      font-weight: 600;
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+      color: var(--dg-ink-1);
+    }
+    .dg-metric-num[data-tone="trip"] { color: var(--dg-trip); }
+    .dg-metric-num[data-tone="caution"] { color: var(--dg-caution); }
+    .dg-metric-num[data-tone="armed"] { color: var(--dg-armed); }
+
+    @container dg-sidecar (max-width: 460px) {
+      .dg-telemetry { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .dg-metric:nth-child(3)::before { display: none; }
+      .dg-metric:nth-child(n + 3) { border-top: 1px solid var(--dg-hairline); }
+      .dg-grid-2 { grid-template-columns: minmax(0, 1fr); }
+    }
+
+    /* Panels */
+    .dg-panel {
+      border: 1px solid var(--dg-hairline);
+      background: var(--dg-plate);
+      border-radius: var(--dg-radius-lg);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+    .dg-panel-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .dg-panel-title-group {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+      flex: 1 1 auto;
+    }
+    .dg-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
       gap: 8px;
+      flex-wrap: wrap;
     }
-    .stat {
-      border: 1px solid var(--border, rgba(127, 127, 127, 0.18));
-      border-radius: 8px;
+    .dg-btn-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex: none;
+    }
+
+    /* Interlock Switch Rows */
+    .dg-switch-list {
+      display: flex;
+      flex-direction: column;
+    }
+    .dg-switch-row {
+      appearance: none;
+      border: none;
+      background: transparent;
+      width: 100%;
+      text-align: left;
+      font: inherit;
+      color: inherit;
+      cursor: pointer;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 9px 10px;
+      border-radius: var(--dg-radius-md);
+      position: relative;
+      transition: background-color 140ms var(--dg-ease);
+    }
+    .dg-switch-row + .dg-switch-row::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 10px;
+      right: 10px;
+      height: 1px;
+      background: var(--dg-hairline);
+    }
+    .dg-switch-row:hover:not(:disabled) { background: var(--dg-hover); }
+    .dg-switch-row:focus-visible { outline: 2px solid var(--dg-accent); outline-offset: -2px; }
+    .dg-switch-row:disabled { opacity: 0.5; cursor: wait; }
+    .dg-switch-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+    .dg-switch-title-row { display: flex; align-items: center; gap: 6px; }
+    .dg-switch-title { font-size: 13px; font-weight: 550; color: var(--dg-ink-1); }
+    .dg-layer-tag {
+      font-family: var(--dg-mono);
+      font-size: 10px;
+      font-weight: 600;
+      padding: 1px 5px;
+      border-radius: 4px;
+      color: var(--dg-ink-3);
+      background: var(--dg-recess);
+      border: 1px solid var(--dg-hairline);
+    }
+    .dg-track {
+      position: relative;
+      flex: none;
+      width: 36px;
+      height: 20px;
+      margin-top: 2px;
+      padding: 2px;
+      border-radius: 999px;
+      background: rgba(127, 127, 127, 0.36);
+      transition: background-color 150ms var(--dg-ease);
+    }
+    .dg-track[data-checked="true"] { background: var(--dg-accent); }
+    .dg-thumb {
+      display: block;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #ffffff;
+      transform: translateX(0);
+      transition: transform 160ms var(--dg-ease);
+    }
+    .dg-track[data-checked="true"] .dg-thumb { transform: translateX(16px); }
+
+    /* Chips & Form Controls */
+    .dg-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .dg-chip {
+      appearance: none;
+      border: 1px solid var(--dg-hairline);
+      background: var(--dg-recess);
+      color: var(--dg-ink-2);
+      font: inherit;
+      font-family: var(--dg-mono);
+      font-size: 11px;
+      font-weight: 500;
+      height: 26px;
+      padding: 0 9px;
+      border-radius: var(--dg-radius-sm);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      transition: background-color 120ms var(--dg-ease), border-color 120ms var(--dg-ease), color 120ms var(--dg-ease), transform 100ms var(--dg-ease);
+    }
+    .dg-chip:hover:not(:disabled) { background: var(--dg-hover); color: var(--dg-ink-1); }
+    .dg-chip[aria-pressed="true"] {
+      border-color: color-mix(in srgb, var(--dg-accent) 55%, var(--dg-hairline));
+      background: color-mix(in srgb, var(--dg-accent) 13%, transparent);
+      color: var(--dg-ink-1);
+    }
+    .dg-chip:active:not(:disabled) { transform: scale(0.97); }
+    .dg-chip:focus-visible { outline: 2px solid var(--dg-accent); outline-offset: 1px; }
+
+    .dg-grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      align-items: end;
+    }
+    .dg-field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+    .dg-field-label {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--dg-ink-2);
+    }
+    .dg-input {
+      width: 100%;
+      padding: 7px 9px;
+      border-radius: var(--dg-radius-md);
+      font: inherit;
+      font-size: 12px;
+      border: 1px solid var(--dg-hairline);
+      background: var(--dg-recess);
+      color: var(--dg-ink-1);
+      outline: none;
+      transition: border-color 140ms var(--dg-ease);
+    }
+    .dg-input:focus { border-color: var(--dg-accent); }
+    .dg-mono { font-family: var(--dg-mono); }
+
+    /* Buttons */
+    .dg-btn {
+      appearance: none;
+      cursor: pointer;
+      font: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      height: 29px;
+      padding: 0 11px;
+      border-radius: var(--dg-radius-md);
+      border: 1px solid var(--dg-hairline-strong);
+      background: transparent;
+      color: var(--dg-ink-1);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      flex: none;
+      white-space: nowrap;
+      transition: background-color 120ms var(--dg-ease), opacity 120ms var(--dg-ease), transform 100ms var(--dg-ease);
+    }
+    .dg-btn:hover:not(:disabled) { background: var(--dg-hover); }
+    .dg-btn:active:not(:disabled) { transform: scale(0.97); }
+    .dg-btn:focus-visible { outline: 2px solid var(--dg-accent); outline-offset: 1px; }
+    .dg-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .dg-btn-primary {
+      background: var(--dg-accent);
+      border-color: transparent;
+      color: var(--dg-accent-fg);
+    }
+    .dg-btn-primary:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--dg-accent) 88%, #000000);
+    }
+    .dg-btn-sm { height: 26px; padding: 0 9px; font-size: 11px; border-radius: var(--dg-radius-sm); }
+
+    /* Feedback Banners */
+    .dg-banner {
+      font-size: 12px;
+      line-height: 1.45;
       padding: 8px 10px;
-      display: flex; flex-direction: column; gap: 2px;
+      border-radius: var(--dg-radius-md);
+      border: 1px solid var(--dg-hairline);
+      background: var(--dg-recess);
+      color: var(--dg-ink-2);
     }
-    .stat-num { font-size: 17px; font-weight: 650; font-variant-numeric: tabular-nums; }
-    .stat-label { font-size: 11px; color: var(--muted-foreground, #667085); }
-    .toggle-item {
-      display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
-      padding: 8px 0;
-      border-top: 1px solid var(--border, rgba(127, 127, 127, 0.15));
+    .dg-banner[data-tone="armed"] {
+      border-color: color-mix(in srgb, var(--dg-armed) 35%, var(--dg-hairline));
+      background: color-mix(in srgb, var(--dg-armed) 9%, transparent);
     }
-    .toggle-item:first-of-type { border-top: none; padding-top: 2px; }
-    .toggle-copy { display: flex; flex-direction: column; gap: 2px; }
-    .toggle-title { font-size: 13px; font-weight: 550; }
-    .switch {
-      position: relative; width: 38px; height: 22px; flex-shrink: 0; margin-top: 2px;
+    .dg-banner[data-tone="caution"] {
+      border-color: color-mix(in srgb, var(--dg-caution) 36%, var(--dg-hairline));
+      background: color-mix(in srgb, var(--dg-caution) 9%, transparent);
     }
-    .switch input { opacity: 0; width: 0; height: 0; position: absolute; }
-    .slider {
-      position: absolute; inset: 0; border-radius: 999px; cursor: pointer;
-      background: rgba(127, 127, 127, 0.35); transition: background 0.16s ease;
+    .dg-banner[data-tone="trip"] {
+      border-color: color-mix(in srgb, var(--dg-trip) 36%, var(--dg-hairline));
+      background: color-mix(in srgb, var(--dg-trip) 9%, transparent);
     }
-    .slider::before {
-      content: ""; position: absolute; width: 16px; height: 16px; left: 3px; top: 3px;
-      border-radius: 50%; background: #fff; transition: transform 0.16s ease;
+
+    /* Audit Ledger */
+    .dg-filter-tabs {
+      display: inline-flex;
+      gap: 2px;
+      padding: 2px;
+      border-radius: var(--dg-radius-sm);
+      background: var(--dg-recess);
+      border: 1px solid var(--dg-hairline);
     }
-    .switch input:checked + .slider { background: var(--primary, #2563eb); }
-    .switch input:checked + .slider::before { transform: translateX(16px); }
-    .switch input:disabled + .slider { opacity: 0.5; cursor: wait; }
-    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    label.field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
-    select, input[type="text"], input[type="number"] {
-      width: 100%; padding: 6px 8px; border-radius: 7px; font: inherit;
-      border: 1px solid var(--border, rgba(127, 127, 127, 0.28));
-      background: var(--background, transparent);
-      color: var(--foreground, inherit);
+    .dg-filter-tab {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--dg-ink-3);
+      font: inherit;
+      font-size: 11px;
+      font-weight: 500;
+      height: 22px;
+      padding: 0 8px;
+      border-radius: 4px;
+      cursor: pointer;
     }
-    button {
-      appearance: none; cursor: pointer; font: inherit; font-size: 12px; font-weight: 500;
-      padding: 6px 11px; border-radius: 7px;
-      border: 1px solid var(--border, rgba(127, 127, 127, 0.28));
-      background: var(--primary, #2563eb); color: var(--primary-foreground, #fff);
+    .dg-filter-tab[aria-pressed="true"] {
+      background: var(--dg-plate-elev);
+      color: var(--dg-ink-1);
+      box-shadow: 0 0 0 1px var(--dg-hairline);
     }
-    button.secondary {
-      background: transparent; color: var(--foreground, inherit);
+    .dg-log-list { display: flex; flex-direction: column; gap: 8px; max-height: 360px; overflow-y: auto; }
+    .dg-log-entry {
+      border: 1px solid var(--dg-hairline);
+      border-left: 3px solid var(--dg-ink-4);
+      border-radius: var(--dg-radius-md);
+      background: var(--dg-recess);
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
     }
-    button:disabled { opacity: 0.55; cursor: not-allowed; }
-    .feedback { font-size: 12px; padding: 6px 8px; border-radius: 6px; background: rgba(127, 127, 127, 0.1); }
-    .log-list { display: flex; flex-direction: column; gap: 8px; }
-    .log-entry {
-      border: 1px solid var(--border, rgba(127, 127, 127, 0.18));
-      border-radius: 8px; padding: 8px 10px;
-      display: flex; flex-direction: column; gap: 4px;
+    .dg-log-entry[data-tone="trip"] { border-left-color: var(--dg-trip); }
+    .dg-log-entry[data-tone="caution"] { border-left-color: var(--dg-caution); }
+    .dg-log-entry[data-tone="armed"] { border-left-color: var(--dg-armed); }
+    .dg-log-cmd {
+      font-family: var(--dg-mono);
+      font-size: 11px;
+      word-break: break-all;
+      padding: 5px 7px;
+      border-radius: var(--dg-radius-sm);
+      background: var(--dg-plate);
+      border: 1px solid var(--dg-hairline);
+      color: var(--dg-ink-1);
     }
-    .log-cmd {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 11px; word-break: break-all;
-      padding: 4px 6px; border-radius: 5px;
-      background: rgba(127, 127, 127, 0.08);
+    .dg-tag {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 1px 6px;
+      border-radius: 4px;
     }
-    .tag {
-      display: inline-block; font-size: 11px; font-weight: 600;
-      padding: 1px 6px; border-radius: 5px;
+    .dg-tag-trip { background: color-mix(in srgb, var(--dg-trip) 14%, transparent); color: var(--dg-trip); }
+    .dg-tag-caution { background: color-mix(in srgb, var(--dg-caution) 16%, transparent); color: var(--dg-caution); }
+    .dg-tag-armed { background: color-mix(in srgb, var(--dg-armed) 14%, transparent); color: var(--dg-armed); }
+    .dg-meta {
+      font-family: var(--dg-mono);
+      font-size: 11px;
+      color: var(--dg-ink-4);
+      font-variant-numeric: tabular-nums;
     }
-    .tag-deny { background: rgba(220, 38, 38, 0.16); color: var(--error, #dc2626); }
-    .tag-ask { background: rgba(245, 158, 11, 0.18); color: var(--warning, #d97706); }
-    .tag-allow { background: rgba(22, 163, 74, 0.16); color: var(--success, #16a34a); }
-    a.link-btn {
-      display: inline-block; font-size: 12px; color: var(--primary, #2563eb);
-      text-decoration: none;
+    .dg-empty {
+      padding: 18px 10px;
+      text-align: center;
+      font-size: 12px;
+      color: var(--dg-ink-4);
+      border: 1px dashed var(--dg-hairline);
+      border-radius: var(--dg-radius-md);
     }
-    a.link-btn:hover { text-decoration: underline; }
-    .kv-box {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 11px; line-height: 1.55; word-break: break-all;
-      padding: 8px; border-radius: 7px;
-      border: 1px solid var(--border, rgba(127, 127, 127, 0.18));
-      background: rgba(127, 127, 127, 0.06);
+    .dg-kv-box {
+      font-family: var(--dg-mono);
+      font-size: 11px;
+      line-height: 1.55;
+      word-break: break-all;
+      padding: 8px 10px;
+      border-radius: var(--dg-radius-md);
+      border: 1px solid var(--dg-hairline);
+      background: var(--dg-recess);
+      color: var(--dg-ink-2);
       white-space: pre-wrap;
     }
-    .update-notes {
-      margin: 0; font-size: 12px; line-height: 1.5; white-space: pre-wrap;
-      padding: 8px; border-radius: 7px; max-height: 160px; overflow: auto;
-      border: 1px solid var(--border, rgba(127, 127, 127, 0.18));
-      background: rgba(127, 127, 127, 0.05);
+    .dg-notes {
+      margin: 0;
+      font-size: 12px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      padding: 8px 10px;
+      border-radius: var(--dg-radius-md);
+      max-height: 150px;
+      overflow: auto;
+      border: 1px solid var(--dg-hairline);
+      background: var(--dg-recess);
+      color: var(--dg-ink-2);
+    }
+    a.dg-link {
+      font-size: 12px;
+      color: var(--dg-accent);
+      text-decoration: none;
+    }
+    a.dg-link:hover { text-decoration: underline; }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition: none !important; animation: none !important; }
     }
   </style>
 </head>
 <body>
-  <div class="stack">
-    <section class="card">
-      <div class="row">
-        <div class="title-group">
-          <h1>Delete Guard</h1>
-          <span class="pill" id="version-pill">v1.0.5</span>
+  <div class="dg-stack">
+    <section class="dg-interlock">
+      <div class="dg-interlock-top">
+        <div class="dg-brand">
+          <div class="dg-emblem" id="emblem" data-posture="armed">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3L5 6v5.5c0 4.6 3 8.1 7 9.5 4-1.4 7-4.9 7-9.5V6l-7-3z"/>
+              <path d="M9.2 12.1l2 2 3.8-4.2"/>
+            </svg>
+          </div>
+          <div class="dg-heading">
+            <div class="dg-title-row">
+              <h1>Delete Guard</h1>
+              <span class="dg-ver" id="version-pill">v1.0.6</span>
+            </div>
+            <p class="dg-sub">Turbo 模式双层删除防护 · 非删除命令零延迟直通，完整保留 Antigravity 原生 ask / deny 规则。</p>
+          </div>
         </div>
-        <div class="row">
-          <span class="pill">
-            <span class="dot" id="auth-dot"></span>
+        <div class="dg-status-row">
+          <span class="dg-pill">
+            <span class="dg-dot" id="posture-dot" data-tone="armed"></span>
+            <span id="posture-text">双层防护已就绪</span>
+          </span>
+          <span class="dg-pill">
+            <span class="dg-dot" id="auth-dot"></span>
             <span id="auth-text">正在检测 Codex 凭证…</span>
           </span>
-          <button type="button" class="secondary" id="check-auth-btn">刷新认证</button>
+          <button type="button" class="dg-btn dg-btn-sm" id="check-auth-btn">刷新认证</button>
         </div>
       </div>
-      <div class="muted">
-        Turbo 模式专用双层删除防护：非删除命令零耗时直通，不覆盖 Antigravity 原生 ask / deny 规则。
-      </div>
-      <div class="stats">
-        <div class="stat"><span class="stat-num" id="stat-fuse">0</span><span class="stat-label">今日硬熔断</span></div>
-        <div class="stat"><span class="stat-num" id="stat-allow">0</span><span class="stat-label">审查放行</span></div>
-        <div class="stat"><span class="stat-num" id="stat-ask">0</span><span class="stat-label">拒绝转人工</span></div>
-        <div class="stat"><span class="stat-num" id="stat-unattended">0</span><span class="stat-label">无人值守拒绝</span></div>
+      <div class="dg-telemetry">
+        <div class="dg-metric"><span class="dg-metric-label">今日硬熔断</span><span class="dg-metric-num" id="stat-fuse">0</span></div>
+        <div class="dg-metric"><span class="dg-metric-label">审查放行</span><span class="dg-metric-num" id="stat-allow">0</span></div>
+        <div class="dg-metric"><span class="dg-metric-label">拒绝转人工</span><span class="dg-metric-num" id="stat-ask">0</span></div>
+        <div class="dg-metric"><span class="dg-metric-label">无人值守拒绝</span><span class="dg-metric-num" id="stat-unattended">0</span></div>
       </div>
     </section>
 
-    <section class="card">
-      <h2>防护开关</h2>
-      <div class="toggle-item">
-        <div class="toggle-copy">
-          <span class="toggle-title">高危递归删除硬熔断（Layer 1）</span>
-          <span class="muted">本地 &lt;15ms 零 Token 直接拦截 cmd /c rd|del /s、动态变量递归删除、盘符/共享根目录或 ~ 递归删除。</span>
+    <section class="dg-panel">
+      <div class="dg-panel-head">
+        <div class="dg-panel-title-group">
+          <h2>安全联锁开关</h2>
+          <p class="dg-sub">独立控制本地零 Token 硬熔断、删除操作模型审查与无人值守策略</p>
         </div>
-        <label class="switch">
-          <input type="checkbox" id="toggle-fuse" />
-          <span class="slider"></span>
-        </label>
       </div>
-      <div class="toggle-item">
-        <div class="toggle-copy">
-          <span class="toggle-title">涉及删除一律交审查模型（Layer 2）</span>
-          <span class="muted">覆盖硬熔断之外的所有删除命令（Remove-Item / rm / del / git clean -f / git rm / robocopy /mir / Python &amp; Node 删除等），模型放行后沿用原生规则，模型拒绝默认弹出人工确认。</span>
-        </div>
-        <label class="switch">
-          <input type="checkbox" id="toggle-review" />
-          <span class="slider"></span>
-        </label>
+      <div class="dg-switch-list">
+        <button type="button" class="dg-switch-row" role="switch" aria-checked="true" id="toggle-fuse">
+          <span class="dg-switch-copy">
+            <span class="dg-switch-title-row"><span class="dg-switch-title">高危递归删除硬熔断</span><span class="dg-layer-tag">L1</span></span>
+            <span class="dg-sub">本地 &lt;15ms 零 Token 直接拦截 cmd /c rd|del /s、动态变量递归删除、盘符/共享根目录或 ~ 递归删除。</span>
+          </span>
+          <span class="dg-track" id="track-fuse" data-checked="true" aria-hidden="true"><span class="dg-thumb"></span></span>
+        </button>
+        <button type="button" class="dg-switch-row" role="switch" aria-checked="true" id="toggle-review">
+          <span class="dg-switch-copy">
+            <span class="dg-switch-title-row"><span class="dg-switch-title">涉及删除一律交审查模型</span><span class="dg-layer-tag">L2</span></span>
+            <span class="dg-sub">覆盖硬熔断之外的所有删除命令（Remove-Item / rm / del / git clean -f / git rm / robocopy / Python &amp; Node 删除等），模型放行后沿用原生规则，拒绝默认转人工确认。</span>
+          </span>
+          <span class="dg-track" id="track-review" data-checked="true" aria-hidden="true"><span class="dg-thumb"></span></span>
+        </button>
+        <button type="button" class="dg-switch-row" role="switch" aria-checked="false" id="toggle-unattended">
+          <span class="dg-switch-copy">
+            <span class="dg-switch-title-row"><span class="dg-switch-title">无人值守模式（拒绝不弹窗）</span></span>
+            <span class="dg-sub">开启后，若审查模型拒绝或暂不可用，直接拒绝命令不再弹出人工确认框，并提示代理跳过受阻操作。</span>
+          </span>
+          <span class="dg-track" id="track-unattended" data-checked="false" aria-hidden="true"><span class="dg-thumb"></span></span>
+        </button>
       </div>
-      <div class="toggle-item">
-        <div class="toggle-copy">
-          <span class="toggle-title">无人值守模式（拒绝不弹人工）</span>
-          <span class="muted">开启后，若审查模型拒绝或暂不可用，直接拒绝命令不再弹出人工确认框，并提示代理跳过受阻操作。</span>
-        </div>
-        <label class="switch">
-          <input type="checkbox" id="toggle-unattended" />
-          <span class="slider"></span>
-        </label>
-      </div>
-      <div class="feedback" id="toggle-feedback" hidden></div>
+      <div class="dg-banner" id="toggle-feedback" hidden></div>
     </section>
 
-    <section class="card">
-      <h2>审查模型设置（复用 ~/.codex 登录）</h2>
-      <div class="grid-2">
-        <label class="field">
-          <span>审查模型</span>
-          <select id="model-select"></select>
+    <section class="dg-panel">
+      <div class="dg-panel-head">
+        <div class="dg-panel-title-group">
+          <h2>Codex 审查模型路由（复用 ~/.codex）</h2>
+          <p class="dg-sub" id="reviewer-state">审查进程：按需启动</p>
+        </div>
+        <button type="button" class="dg-btn dg-btn-primary dg-btn-sm" id="save-model-btn">保存模型配置</button>
+      </div>
+      <div class="dg-field">
+        <span class="dg-field-label">预设审查模型</span>
+        <div class="dg-chips" id="preset-chips"></div>
+      </div>
+      <div class="dg-field">
+        <span class="dg-field-label">推理力度 (Effort)</span>
+        <div class="dg-chips" id="effort-chips"></div>
+      </div>
+      <div class="dg-grid-2">
+        <label class="dg-field">
+          <span class="dg-field-label">自定义模型 ID（覆盖预设）</span>
+          <input type="text" class="dg-input dg-mono" id="custom-model" placeholder="例如 codex-auto-review" />
         </label>
-        <label class="field">
-          <span>推理力度 (Effort)</span>
-          <select id="effort-select"></select>
+        <label class="dg-field">
+          <span class="dg-field-label">审查超时（秒，10–90）</span>
+          <input type="number" class="dg-input" id="timeout-input" min="10" max="90" value="60" />
         </label>
       </div>
-      <div class="grid-2">
-        <label class="field">
-          <span>自定义模型 ID（可选，优先于下拉框）</span>
-          <input type="text" id="custom-model" placeholder="例如 codex-auto-review" />
-        </label>
-        <label class="field">
-          <span>审查超时（秒，10–90）</span>
-          <input type="number" id="timeout-input" min="10" max="90" value="60" />
-        </label>
-      </div>
-      <div class="row">
-        <span class="muted" id="reviewer-state">审查进程：待命</span>
-        <button type="button" id="save-model-btn">保存模型配置</button>
-      </div>
-      <div class="feedback" id="model-feedback" hidden></div>
+      <div class="dg-banner" id="model-feedback" hidden></div>
     </section>
 
-    <section class="card">
-      <h2>规则试测（仅本地静态检测，不执行命令）</h2>
-      <div class="row">
-        <input type="text" id="test-input" placeholder="输入命令试测，如: Remove-Item $dir -Recurse 或 git clean -fd" style="flex:1" />
-        <button type="button" class="secondary" id="test-btn">检测</button>
-      </div>
-      <div class="feedback" id="test-result" hidden></div>
-    </section>
-
-    <section class="card">
-      <div class="row">
-        <h2>更新与附件溯源</h2>
-        <div class="row">
-          <button type="button" class="secondary" id="check-update-btn">检查更新</button>
-          <button type="button" id="install-update-btn" hidden>校验并安装</button>
+    <section class="dg-panel">
+      <div class="dg-panel-head">
+        <div class="dg-panel-title-group">
+          <h2>词法规则试测台</h2>
+          <p class="dg-sub">纯本地静态检测，不执行命令、不消耗 Token</p>
         </div>
       </div>
-      <div class="muted">平时零联网；仅点击「检查更新」时访问 api.github.com，点击安装后从固定本仓库 Release 下载并强制校验 SHA256SUMS.txt 与 API digest（不执行远程脚本，二进制哈希未变自动复用本地文件）。</div>
-      <div class="feedback" id="update-feedback" hidden></div>
-      <div class="kv-box" id="update-provenance" hidden></div>
-      <div class="row" id="update-links" hidden>
-        <a class="link-btn" id="update-release-link" target="_blank" rel="noopener noreferrer" hidden>查看 Release 页面</a>
-        <a class="link-btn" id="update-sums-link" target="_blank" rel="noopener noreferrer" hidden>查看 SHA256SUMS.txt</a>
+      <div class="dg-chips" id="sample-chips"></div>
+      <div class="dg-row">
+        <input type="text" class="dg-input dg-mono" id="test-input" placeholder="输入命令试测，如: Remove-Item $dir -Recurse 或 git clean -fd" style="flex:1" />
+        <button type="button" class="dg-btn" id="test-btn">检测</button>
       </div>
-      <pre class="update-notes" id="update-notes" hidden></pre>
-      <div class="kv-box" id="binary-provenance">正在读取内置审查引擎溯源信息…</div>
+      <div class="dg-banner" id="test-result" hidden></div>
     </section>
 
-    <section class="card">
-      <div class="row">
-        <h2>最近拦截与审查记录</h2>
-        <div class="row">
-          <button type="button" class="secondary" id="refresh-btn">刷新</button>
-          <button type="button" class="secondary" id="clear-btn">清空</button>
+    <section class="dg-panel">
+      <div class="dg-panel-head">
+        <h2>审计记录账本</h2>
+        <div class="dg-btn-group">
+          <div class="dg-filter-tabs" role="group" id="ledger-filters">
+            <button type="button" class="dg-filter-tab" data-filter="all" aria-pressed="true">全部</button>
+            <button type="button" class="dg-filter-tab" data-filter="blocked" aria-pressed="false">拦截/确认</button>
+            <button type="button" class="dg-filter-tab" data-filter="allowed" aria-pressed="false">放行</button>
+          </div>
+          <button type="button" class="dg-btn dg-btn-sm" id="refresh-btn">刷新</button>
+          <button type="button" class="dg-btn dg-btn-sm" id="clear-btn">清空</button>
         </div>
       </div>
-      <div class="log-list" id="log-list"></div>
+      <div class="dg-log-list" id="log-list"></div>
+    </section>
+
+    <section class="dg-panel">
+      <div class="dg-panel-head">
+        <div class="dg-panel-title-group">
+          <h2>版本更新与附件溯源</h2>
+          <p class="dg-sub">平时零联网；仅手动点击「检查更新」访问 GitHub Releases，安装强制双重 SHA-256 校验，哈希未变自动复用本地二进制。</p>
+        </div>
+        <div class="dg-btn-group">
+          <button type="button" class="dg-btn dg-btn-sm" id="check-update-btn">检查更新</button>
+          <button type="button" class="dg-btn dg-btn-primary dg-btn-sm" id="install-update-btn" hidden>校验并安装</button>
+        </div>
+      </div>
+      <div class="dg-banner" id="update-feedback" hidden></div>
+      <div class="dg-kv-box" id="update-provenance" hidden></div>
+      <div class="dg-row" id="update-links" hidden>
+        <a class="dg-link" id="update-release-link" target="_blank" rel="noopener noreferrer" hidden>查看 Release 页面</a>
+        <a class="dg-link" id="update-sums-link" target="_blank" rel="noopener noreferrer" hidden>查看 SHA256SUMS.txt</a>
+      </div>
+      <pre class="dg-notes" id="update-notes" hidden></pre>
+      <div class="dg-kv-box" id="binary-provenance">正在读取内置审查引擎溯源信息…</div>
     </section>
   </div>
 
@@ -349,6 +775,14 @@ export function renderWebUiHtml() {
       const PRESETS = ${presetsJson};
       const EFFORTS = ${effortsJson};
       const VERSION = ${versionJson};
+      const RELEASE_PREFIX = ${releasePrefixJson};
+      const SAMPLES = [
+        { label: 'cmd /c rd /s', cmd: 'cmd /c rd /s /q C:\\\\temp\\\\stale' },
+        { label: 'Remove-Item $dir -Recurse', cmd: 'Remove-Item $dir -Recurse -Force' },
+        { label: 'rm -rf ~', cmd: 'rm -rf ~/' },
+        { label: 'git clean -fd', cmd: 'git clean -fd' },
+      ];
+
       const injectedConfig = (typeof window.__ANTIGRAVITY_SIDECAR_CONFIG__ === 'object' && window.__ANTIGRAVITY_SIDECAR_CONFIG__ !== null)
         ? window.__ANTIGRAVITY_SIDECAR_CONFIG__
         : null;
@@ -361,7 +795,10 @@ export function renderWebUiHtml() {
         || '';
 
       const el = (id) => document.getElementById(id);
+      const emblem = el('emblem');
       const versionPill = el('version-pill');
+      const postureDot = el('posture-dot');
+      const postureText = el('posture-text');
       const authDot = el('auth-dot');
       const authText = el('auth-text');
       const checkAuthBtn = el('check-auth-btn');
@@ -372,17 +809,22 @@ export function renderWebUiHtml() {
       const toggleFuse = el('toggle-fuse');
       const toggleReview = el('toggle-review');
       const toggleUnattended = el('toggle-unattended');
+      const trackFuse = el('track-fuse');
+      const trackReview = el('track-review');
+      const trackUnattended = el('track-unattended');
       const toggleFeedback = el('toggle-feedback');
-      const modelSelect = el('model-select');
-      const effortSelect = el('effort-select');
+      const presetChips = el('preset-chips');
+      const effortChips = el('effort-chips');
       const customModel = el('custom-model');
       const timeoutInput = el('timeout-input');
       const reviewerState = el('reviewer-state');
       const saveModelBtn = el('save-model-btn');
       const modelFeedback = el('model-feedback');
+      const sampleChips = el('sample-chips');
       const testInput = el('test-input');
       const testBtn = el('test-btn');
       const testResult = el('test-result');
+      const ledgerFilters = el('ledger-filters');
       const refreshBtn = el('refresh-btn');
       const clearBtn = el('clear-btn');
       const logList = el('log-list');
@@ -395,24 +837,16 @@ export function renderWebUiHtml() {
       const updateSumsLink = el('update-sums-link');
       const updateNotes = el('update-notes');
       const binaryProvenance = el('binary-provenance');
-      const RELEASE_PREFIX = ${JSON.stringify(RELEASE_PAGE_PREFIX).replaceAll('<', '\\u003c')};
+
+      let currentConfig = null;
+      let selectedEffort = 'low';
+      let modelFormDirty = false;
+      let currentFilter = 'all';
+      let recentLogs = [];
       let pendingUpdate = null;
       let updatePollTimer = null;
 
       versionPill.textContent = 'v' + VERSION;
-
-      for (const preset of PRESETS) {
-        const opt = document.createElement('option');
-        opt.value = preset.id;
-        opt.textContent = preset.label;
-        modelSelect.appendChild(opt);
-      }
-      for (const ef of EFFORTS) {
-        const opt = document.createElement('option');
-        opt.value = ef;
-        opt.textContent = ef;
-        effortSelect.appendChild(opt);
-      }
 
       function apiUrl(path) {
         return path + (token ? '?token=' + encodeURIComponent(token) : '');
@@ -432,61 +866,167 @@ export function renderWebUiHtml() {
         return fetch(apiUrl(path), { ...opts, headers: { ...apiHeaders(isJson), ...(opts.headers || {}) } });
       }
 
-      function showNotice(box, text) {
+      function showNotice(box, text, tone) {
         box.textContent = text;
+        if (tone) box.setAttribute('data-tone', tone);
+        else box.removeAttribute('data-tone');
         box.hidden = !text;
       }
 
+      function setSwitchVisual(btn, track, checked) {
+        btn.setAttribute('aria-checked', checked ? 'true' : 'false');
+        track.setAttribute('data-checked', checked ? 'true' : 'false');
+      }
+
+      function syncChipSelection() {
+        const curModel = customModel.value.trim();
+        for (const btn of presetChips.querySelectorAll('button')) {
+          btn.setAttribute('aria-pressed', btn.dataset.model === curModel ? 'true' : 'false');
+        }
+        for (const btn of effortChips.querySelectorAll('button')) {
+          btn.setAttribute('aria-pressed', btn.dataset.effort === selectedEffort ? 'true' : 'false');
+        }
+      }
+
+      for (const preset of PRESETS) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'dg-chip';
+        btn.dataset.model = preset.id;
+        btn.setAttribute('aria-pressed', 'false');
+        btn.textContent = preset.id;
+        btn.title = preset.label;
+        btn.addEventListener('click', () => {
+          customModel.value = preset.id;
+          modelFormDirty = true;
+          syncChipSelection();
+        });
+        presetChips.appendChild(btn);
+      }
+
+      for (const ef of EFFORTS) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'dg-chip';
+        btn.dataset.effort = ef;
+        btn.setAttribute('aria-pressed', 'false');
+        btn.textContent = ef;
+        btn.addEventListener('click', () => {
+          selectedEffort = ef;
+          modelFormDirty = true;
+          syncChipSelection();
+        });
+        effortChips.appendChild(btn);
+      }
+
+      for (const sample of SAMPLES) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'dg-chip';
+        btn.textContent = sample.label;
+        btn.addEventListener('click', () => {
+          testInput.value = sample.cmd;
+          void runRuleTest();
+        });
+        sampleChips.appendChild(btn);
+      }
+
+      customModel.addEventListener('input', () => {
+        modelFormDirty = true;
+        syncChipSelection();
+      });
+      timeoutInput.addEventListener('input', () => { modelFormDirty = true; });
+
+      for (const tab of ledgerFilters.querySelectorAll('button')) {
+        tab.addEventListener('click', () => {
+          currentFilter = tab.dataset.filter || 'all';
+          for (const other of ledgerFilters.querySelectorAll('button')) {
+            other.setAttribute('aria-pressed', other === tab ? 'true' : 'false');
+          }
+          renderLogs(recentLogs);
+        });
+      }
+
+      function renderPosture(cfg) {
+        if (!cfg) return;
+        let tone = 'off';
+        let label = '防护已暂停';
+        if (cfg.enableDestructiveFuse && cfg.reviewOnAnyDelete) {
+          tone = 'armed';
+          label = '双层防护已就绪';
+        } else if (cfg.enableDestructiveFuse) {
+          tone = 'caution';
+          label = '仅硬熔断开启';
+        } else if (cfg.reviewOnAnyDelete) {
+          tone = 'caution';
+          label = '仅模型审查开启';
+        }
+        emblem.setAttribute('data-posture', tone);
+        postureDot.setAttribute('data-tone', tone);
+        postureText.textContent = label;
+      }
+
       function renderAuth(auth) {
-        authDot.removeAttribute('data-ok');
-        authDot.removeAttribute('data-err');
+        authDot.removeAttribute('data-tone');
         if (!auth) {
           authText.textContent = 'Codex 凭证未检测';
           return;
         }
         if (auth.ok) {
-          authDot.setAttribute('data-ok', 'true');
+          authDot.setAttribute('data-tone', 'armed');
           authText.textContent = 'Codex 凭证就绪';
         } else {
-          authDot.setAttribute('data-err', 'true');
+          authDot.setAttribute('data-tone', 'trip');
           authText.textContent = 'Codex 未登录 (' + (auth.status || 'error') + ')';
         }
       }
 
       function renderLogs(items) {
+        recentLogs = Array.isArray(items) ? items : [];
+        const filtered = recentLogs.filter((item) => {
+          if (currentFilter === 'blocked') return item.decision !== 'allow';
+          if (currentFilter === 'allowed') return item.decision === 'allow';
+          return true;
+        });
+
         while (logList.firstChild) logList.removeChild(logList.firstChild);
-        if (!Array.isArray(items) || items.length === 0) {
+        if (filtered.length === 0) {
           const empty = document.createElement('div');
-          empty.className = 'muted';
+          empty.className = 'dg-empty';
           empty.textContent = '暂无删除拦截或审查记录。';
           logList.appendChild(empty);
           return;
         }
-        for (const item of items) {
-          const card = document.createElement('div');
-          card.className = 'log-entry';
+        const labelMap = {
+          fuse_denied: { label: 'Layer 1 硬熔断', tone: 'trip' },
+          model_allowed: { label: '模型放行', tone: 'armed' },
+          model_denied_ask: { label: '拒绝 → 人工确认', tone: 'caution' },
+          model_denied_unattended: { label: '无人值守拒绝', tone: 'trip' },
+          review_error_ask: { label: '审查异常 → 人工', tone: 'caution' },
+          review_error_unattended: { label: '异常 → 自动拒绝', tone: 'trip' },
+        };
+        for (const item of filtered) {
+          const d = item.decision || 'allow';
+          const info = labelMap[item.kind] || {
+            label: d,
+            tone: d === 'deny' ? 'trip' : (d === 'force_ask' ? 'caution' : 'armed'),
+          };
+          const card = document.createElement('article');
+          card.className = 'dg-log-entry';
+          card.setAttribute('data-tone', info.tone);
 
           const top = document.createElement('div');
-          top.className = 'row';
+          top.className = 'dg-row';
 
           const badge = document.createElement('span');
-          const d = item.decision || 'allow';
-          badge.className = 'tag ' + (d === 'deny' ? 'tag-deny' : d === 'force_ask' ? 'tag-ask' : 'tag-allow');
-          const labelMap = {
-            fuse_denied: '硬熔断拒绝',
-            model_allowed: '模型放行',
-            model_denied_ask: '模型拒绝 -> 人工确认',
-            model_denied_unattended: '模型拒绝 -> 无人值守拒绝',
-            review_error_ask: '审查异常 -> 人工确认',
-            review_error_unattended: '审查异常 -> 无人值守拒绝',
-          };
-          badge.textContent = labelMap[item.kind] || d;
+          badge.className = 'dg-tag dg-tag-' + info.tone;
+          badge.textContent = info.label;
 
           const meta = document.createElement('span');
-          meta.className = 'muted';
+          meta.className = 'dg-meta';
           const when = item.at ? new Date(item.at).toLocaleTimeString() : '';
-          const ms = typeof item.elapsedMs === 'number' ? ' · ' + item.elapsedMs + 'ms' : '';
-          meta.textContent = (item.tool || '') + (item.rule ? ' · ' + item.rule : '') + (when ? ' · ' + when : '') + ms;
+          const ms = typeof item.elapsedMs === 'number' ? item.elapsedMs + 'ms' : '';
+          meta.textContent = [item.tool, item.rule, item.model, ms, when].filter(Boolean).join(' · ');
 
           top.appendChild(badge);
           top.appendChild(meta);
@@ -494,14 +1034,13 @@ export function renderWebUiHtml() {
 
           if (item.command) {
             const cmd = document.createElement('div');
-            cmd.className = 'log-cmd';
+            cmd.className = 'dg-log-cmd';
             cmd.textContent = item.command;
             card.appendChild(cmd);
           }
-
           if (item.reason) {
             const reason = document.createElement('div');
-            reason.className = 'muted';
+            reason.className = 'dg-sub';
             reason.textContent = item.reason;
             card.appendChild(reason);
           }
@@ -509,38 +1048,36 @@ export function renderWebUiHtml() {
         }
       }
 
-      let modelFormDirty = false;
-      customModel.addEventListener('input', () => { modelFormDirty = true; });
-      modelSelect.addEventListener('change', () => { customModel.value = ''; modelFormDirty = true; });
-      effortSelect.addEventListener('change', () => { modelFormDirty = true; });
-      timeoutInput.addEventListener('input', () => { modelFormDirty = true; });
+      function setStatValue(node, num, tone) {
+        const n = Number(num) || 0;
+        node.textContent = String(n);
+        if (n > 0 && tone) node.setAttribute('data-tone', tone);
+        else node.removeAttribute('data-tone');
+      }
 
       function applyStatus(data) {
         if (!data || !data.config) return;
         const cfg = data.config;
-        toggleFuse.checked = Boolean(cfg.enableDestructiveFuse);
-        toggleReview.checked = Boolean(cfg.reviewOnAnyDelete);
-        toggleUnattended.checked = Boolean(cfg.unattendedMode);
+        currentConfig = cfg;
+        setSwitchVisual(toggleFuse, trackFuse, Boolean(cfg.enableDestructiveFuse));
+        setSwitchVisual(toggleReview, trackReview, Boolean(cfg.reviewOnAnyDelete));
+        setSwitchVisual(toggleUnattended, trackUnattended, Boolean(cfg.unattendedMode));
+        renderPosture(cfg);
 
         if (!modelFormDirty) {
-          const isPreset = PRESETS.some((p) => p.id === cfg.model);
-          if (isPreset) {
-            modelSelect.value = cfg.model;
-            customModel.value = '';
-          } else {
-            customModel.value = cfg.model || '';
-          }
-          effortSelect.value = cfg.effort || 'low';
+          customModel.value = cfg.model || 'codex-auto-review';
+          selectedEffort = cfg.effort || 'low';
           timeoutInput.value = String(cfg.reviewTimeoutSeconds || 60);
+          syncChipSelection();
         }
 
         const stats = data.stats || {};
-        statFuse.textContent = String(stats.fuseBlocked || 0);
-        statAllow.textContent = String(stats.modelAllowed || 0);
-        statAsk.textContent = String(stats.modelEscalated || 0);
-        statUnattended.textContent = String(stats.unattendedDenied || 0);
+        setStatValue(statFuse, stats.fuseBlocked, 'trip');
+        setStatValue(statAllow, stats.modelAllowed, 'armed');
+        setStatValue(statAsk, stats.modelEscalated, 'caution');
+        setStatValue(statUnattended, stats.unattendedDenied, 'trip');
 
-        reviewerState.textContent = '审查进程：' + (data.guardianRunning ? '热启动待命中' : '按需启动');
+        reviewerState.textContent = '审查进程：' + (data.guardianRunning ? '热启动待命中' : '按需启动') + ' · 当前模型 ' + (cfg.model || 'codex-auto-review') + ' (' + (cfg.effort || 'low') + ')';
         renderAuth(data.auth);
         renderLogs(data.recent || []);
         if (data.binaryProvenance) {
@@ -560,8 +1097,7 @@ export function renderWebUiHtml() {
         try {
           const res = await sidecarFetch('/api/status', { method: 'GET' });
           if (!res.ok) {
-            authDot.removeAttribute('data-ok');
-            authDot.setAttribute('data-err', 'true');
+            authDot.setAttribute('data-tone', 'trip');
             authText.textContent = '侧栏接口错误 (' + res.status + ')';
             return;
           }
@@ -571,9 +1107,8 @@ export function renderWebUiHtml() {
             authRetryScheduled = true;
             setTimeout(() => { authRetryScheduled = false; void fetchStatus(); }, 800);
           }
-        } catch (err) {
-          authDot.removeAttribute('data-ok');
-          authDot.setAttribute('data-err', 'true');
+        } catch {
+          authDot.setAttribute('data-tone', 'trip');
           authText.textContent = '侧栏连接失败';
         }
       }
@@ -586,32 +1121,35 @@ export function renderWebUiHtml() {
           });
           const data = await res.json().catch(() => ({}));
           if (!res.ok) throw new Error(data.error || '保存失败');
-          showNotice(feedbackEl, okMsg);
+          showNotice(feedbackEl, okMsg, 'armed');
           await fetchStatus();
         } catch (err) {
-          showNotice(feedbackEl, '保存失败：' + (err.message || err));
+          showNotice(feedbackEl, '保存失败：' + (err.message || err), 'trip');
           await fetchStatus();
         }
       }
 
-      toggleFuse.addEventListener('change', () => {
-        void patchConfig({ enableDestructiveFuse: toggleFuse.checked }, toggleFeedback, '已更新：高危递归删除硬熔断');
+      toggleFuse.addEventListener('click', () => {
+        if (!currentConfig) return;
+        void patchConfig({ enableDestructiveFuse: !currentConfig.enableDestructiveFuse }, toggleFeedback, '已更新：高危递归删除硬熔断');
       });
-      toggleReview.addEventListener('change', () => {
-        void patchConfig({ reviewOnAnyDelete: toggleReview.checked }, toggleFeedback, '已更新：涉及删除交审查模型');
+      toggleReview.addEventListener('click', () => {
+        if (!currentConfig) return;
+        void patchConfig({ reviewOnAnyDelete: !currentConfig.reviewOnAnyDelete }, toggleFeedback, '已更新：涉及删除交审查模型');
       });
-      toggleUnattended.addEventListener('change', () => {
-        void patchConfig({ unattendedMode: toggleUnattended.checked }, toggleFeedback, '已更新：无人值守模式');
+      toggleUnattended.addEventListener('click', () => {
+        if (!currentConfig) return;
+        void patchConfig({ unattendedMode: !currentConfig.unattendedMode }, toggleFeedback, '已更新：无人值守模式');
       });
 
       saveModelBtn.addEventListener('click', async () => {
         saveModelBtn.disabled = true;
         try {
-          const chosenModel = customModel.value.trim() || modelSelect.value;
+          const chosenModel = customModel.value.trim() || 'codex-auto-review';
           const timeoutVal = Number(timeoutInput.value);
           modelFormDirty = false;
           await patchConfig(
-            { model: chosenModel, effort: effortSelect.value, reviewTimeoutSeconds: timeoutVal },
+            { model: chosenModel, effort: selectedEffort, reviewTimeoutSeconds: timeoutVal },
             modelFeedback,
             '模型配置已保存并生效。',
           );
@@ -626,8 +1164,7 @@ export function renderWebUiHtml() {
           const res = await sidecarFetch('/api/check-auth', { method: 'POST', body: '{}' });
           const data = await res.json().catch(() => ({}));
           if (!res.ok) {
-            authDot.removeAttribute('data-ok');
-            authDot.setAttribute('data-err', 'true');
+            authDot.setAttribute('data-tone', 'trip');
             authText.textContent = '认证检测失败 (' + res.status + ')';
             return;
           }
@@ -637,10 +1174,10 @@ export function renderWebUiHtml() {
         }
       });
 
-      testBtn.addEventListener('click', async () => {
+      async function runRuleTest() {
         const command = testInput.value.trim();
         if (!command) {
-          showNotice(testResult, '请输入要测试的命令。');
+          showNotice(testResult, '请输入要测试的命令。', 'caution');
           return;
         }
         try {
@@ -652,14 +1189,22 @@ export function renderWebUiHtml() {
           if (!res.ok) throw new Error(data.error || '检测失败');
           const r = data.result || {};
           if (r.action === 'fuse_deny') {
-            showNotice(testResult, '【Layer 1 硬熔断拦截】规则：' + r.code + ' — ' + r.reason);
+            showNotice(testResult, '【Layer 1 硬熔断拦截】规则：' + r.code + ' — ' + r.reason, 'trip');
           } else if (r.action === 'review_delete') {
-            showNotice(testResult, '【Layer 2 触发模型审查】规则：' + r.code + '（' + r.detail + '）— 将交给 Codex 审查模型判断。');
+            showNotice(testResult, '【Layer 2 触发模型审查】规则：' + r.code + '（' + r.detail + '）— 将交给 Codex 审查模型判断。', 'caution');
           } else {
-            showNotice(testResult, '【快速直通】未检测到删除操作，零延迟放行（遵循 Antigravity 原生规则）。');
+            showNotice(testResult, '【快速直通】未检测到删除操作，零延迟放行（遵循 Antigravity 原生规则）。', 'armed');
           }
         } catch (err) {
-          showNotice(testResult, '检测失败：' + (err.message || err));
+          showNotice(testResult, '检测失败：' + (err.message || err), 'trip');
+        }
+      }
+
+      testBtn.addEventListener('click', () => { void runRuleTest(); });
+      testInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          void runRuleTest();
         }
       });
 
@@ -670,17 +1215,21 @@ export function renderWebUiHtml() {
       function renderUpdateProgress(st) {
         if (!st || !st.status || st.status === 'idle') return;
         const map = {
-          preparing: '正在准备更新并读取 Release 元信息…',
-          downloading: '正在从固定仓库下载 ' + (st.packageName || '更新包') + '…',
-          verifying: '正在进行 SHA256SUMS.txt 与 GitHub API digest 双重校验…',
-          installing: '正在备份旧版并安全替换文件（保留 plugin_data）…',
-          completed: '更新完成：v' + (st.targetVersion || '')
-            + '（已校验 SHA-256：' + (st.verifiedSha256 ? st.verifiedSha256.slice(0, 16) + '…' : 'OK')
-            + (st.reusedBinary ? '，已复用本地审查引擎未重下 45 MB' : '')
-            + '）。请刷新/重启 Antigravity 或重新启用插件以加载新版界面；Hook 下次命令即生效。',
-          failed: '更新已中止（未破坏原安装）：' + (st.error || '未知错误'),
+          preparing: { text: '正在准备更新并读取 Release 元信息…', tone: 'caution' },
+          downloading: { text: '正在从固定仓库下载 ' + (st.packageName || '更新包') + '…', tone: 'caution' },
+          verifying: { text: '正在进行 SHA256SUMS.txt 与 GitHub API digest 双重校验…', tone: 'caution' },
+          installing: { text: '正在备份旧版并安全替换文件（保留 plugin_data）…', tone: 'caution' },
+          completed: {
+            text: '更新完成：v' + (st.targetVersion || '')
+              + '（已校验 SHA-256：' + (st.verifiedSha256 ? st.verifiedSha256.slice(0, 16) + '…' : 'OK')
+              + (st.reusedBinary ? '，已复用本地审查引擎未重下 45 MB' : '')
+              + '）。请刷新/重启 Antigravity 或重新启用插件以加载新版界面；Hook 下次命令即生效。',
+            tone: 'armed',
+          },
+          failed: { text: '更新已中止（未破坏原安装）：' + (st.error || '未知错误'), tone: 'trip' },
         };
-        showNotice(updateFeedback, map[st.status] || st.status);
+        const info = map[st.status] || { text: st.status, tone: '' };
+        showNotice(updateFeedback, info.text, info.tone);
         const active = ['preparing', 'downloading', 'verifying', 'installing'].includes(st.status);
         checkUpdateBtn.disabled = active;
         installUpdateBtn.disabled = active;
@@ -709,23 +1258,23 @@ export function renderWebUiHtml() {
         updateProvenance.hidden = true;
         updateLinks.hidden = true;
         updateNotes.hidden = true;
-        showNotice(updateFeedback, '正在查询 GitHub Releases…');
+        showNotice(updateFeedback, '正在查询 GitHub Releases…', 'caution');
         try {
           const res = await sidecarFetch('/api/update/check', { method: 'POST', body: '{}' });
           const data = await res.json().catch(() => ({}));
           if (!res.ok) throw new Error(data.error || '检查失败');
           if (data.status === 'current') {
             pendingUpdate = null;
-            showNotice(updateFeedback, '当前已是最新版本（v' + data.currentVersion + '，远端最新 v' + data.latestVersion + '）。');
+            showNotice(updateFeedback, '当前已是最新版本（v' + data.currentVersion + '，远端最新 v' + data.latestVersion + '）。', 'armed');
             return;
           }
           if (data.status !== 'available') {
             pendingUpdate = null;
-            showNotice(updateFeedback, data.error || '检查更新失败。');
+            showNotice(updateFeedback, data.error || '检查更新失败。', 'trip');
             return;
           }
           pendingUpdate = data;
-          showNotice(updateFeedback, '发现新版本：v' + data.latestVersion + '（当前 v' + data.currentVersion + '）');
+          showNotice(updateFeedback, '发现新版本：v' + data.latestVersion + '（当前 v' + data.currentVersion + '）', 'caution');
           const prov = data.provenance || {};
           const sizeText = typeof prov.packageSizeBytes === 'number'
             ? (prov.packageSizeBytes < 1048576 ? Math.round(prov.packageSizeBytes / 1024) + ' KB' : (prov.packageSizeBytes / 1048576).toFixed(2) + ' MB')
@@ -765,7 +1314,7 @@ export function renderWebUiHtml() {
             installUpdateBtn.disabled = false;
           }
         } catch (err) {
-          showNotice(updateFeedback, '检查更新失败：' + (err.message || err));
+          showNotice(updateFeedback, '检查更新失败：' + (err.message || err), 'trip');
         } finally {
           checkUpdateBtn.disabled = false;
         }
@@ -775,7 +1324,7 @@ export function renderWebUiHtml() {
         if (!pendingUpdate || !pendingUpdate.tag) return;
         installUpdateBtn.disabled = true;
         checkUpdateBtn.disabled = true;
-        showNotice(updateFeedback, '正在启动更新与 SHA-256 校验…');
+        showNotice(updateFeedback, '正在启动更新与 SHA-256 校验…', 'caution');
         try {
           const res = await sidecarFetch('/api/update/install', {
             method: 'POST',
@@ -786,7 +1335,7 @@ export function renderWebUiHtml() {
           renderUpdateProgress(data);
           startUpdatePoll();
         } catch (err) {
-          showNotice(updateFeedback, '更新启动失败：' + (err.message || err));
+          showNotice(updateFeedback, '更新启动失败：' + (err.message || err), 'trip');
           checkUpdateBtn.disabled = false;
           installUpdateBtn.disabled = false;
         }
